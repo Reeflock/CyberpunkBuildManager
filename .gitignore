@@ -1,0 +1,11 @@
+# Redscript / Cyberpunk 2077 Modding gitignore
+*.log
+*.tmp
+*.bak
+*.redscripts
+*.zip
+deploy.ps1
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

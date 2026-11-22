@@ -1,0 +1,1740 @@
+// ============================================================================
+// Cyberpunk Build Manager - Fullscreen Page View Controller
+// Language: Redscript (.reds)
+// Path: r6\scripts\CyberpunkBuildManager\UI\BuildManagerPageController.reds
+// ============================================================================
+
+module CyberpunkBuildManager.UI
+
+import Codeware.UI.*
+import CyberpunkBuildManager.Core.*
+import CyberpunkBuildManager.Storage.*
+
+public class BuildManagerPageController extends inkCustomController {
+    private let m_listContainer: wref<inkVerticalPanel>;
+    private let m_emptyStateText: wref<inkText>;
+    private let m_snapshotBtn: ref<SimpleButton>;
+    private let m_clearAllBtn: ref<SimpleButton>;
+    private let m_thisSaveTabBtn: ref<CompactButton>;
+    private let m_globalTabBtn: ref<CompactButton>;
+    private let m_listHeading: wref<inkText>;
+    private let m_isGlobalView: Bool;
+
+    private let m_modalOverlay: ref<inkCanvas>;
+    private let m_modalTitle: ref<inkText>;
+    private let m_modalMessage: ref<inkText>;
+    private let m_modalInput: ref<HubTextInput>;
+    private let m_modalInputContainer: ref<inkCanvas>;
+    private let m_modalTogglesRow: ref<inkHorizontalPanel>;
+    private let m_modalWeaponsToggle: ref<CompactButton>;
+    private let m_modalQuickhacksToggle: ref<CompactButton>;
+    private let m_modalConfirmBtn: ref<CompactButton>;
+    private let m_modalForceBtn: ref<CompactButton>;
+    private let m_modalForceRow: ref<inkVerticalPanel>;
+    private let m_modalCancelBtn: ref<CompactButton>;
+    private let m_modalMode: Int32;
+    private let m_modalTargetIndex: Int32;
+    private let m_modalTargetPreset: ref<BuildPreset>;
+    private let m_modalTargetIsGlobal: Bool;
+    private let m_modalTargetAudit: ref<BuildPresetAudit>;
+    private let m_activeVSnapshot: ref<BuildPreset>;
+    private let m_snapshotIncludeWeapons: Bool;
+    private let m_snapshotIncludeQuickhacks: Bool;
+
+    private let m_statusText: wref<inkText>;
+
+    // Build Inspector Dock State
+    private let m_inspectedPreset: ref<BuildPreset>;
+    private let m_selectedCard: ref<PresetListItemController>;
+    private let m_inspectorActiveTab: Int32;
+    private let m_inspectorBorder: wref<inkRectangle>;
+    private let m_inspectorModeTag: wref<inkText>;
+    private let m_inspectorTitle: wref<inkText>;
+    private let m_inspectorSubTitle: wref<inkText>;
+    private let m_inspectorTabOverviewBtn: ref<CompactButton>;
+    private let m_inspectorTabPerksBtn: ref<CompactButton>;
+    private let m_inspectorTabChromeBtn: ref<CompactButton>;
+    private let m_inspectorTabKitBtn: ref<CompactButton>;
+    private let m_inspectorContent: wref<inkVerticalPanel>;
+    private let m_pageBg: wref<inkRectangle>;
+
+    protected cb func OnCreate() {
+        // Fullscreen page container root (leaving 220px for the top heading bar)
+        let root: ref<inkCanvas> = new inkCanvas();
+        root.SetName(n"BuildManagerRoot");
+        root.SetAnchor(inkEAnchor.Fill);
+        root.SetMargin(inkMargin(0.0, 220.0, 0.0, 0.0));
+        root.SetInteractive(true);
+
+        // Background fader for Ripperdoc clinic screen (default: hidden for native transparent Hub Menu)
+        let pageBg: ref<inkRectangle> = new inkRectangle();
+        pageBg.SetName(n"PageBackground");
+        pageBg.SetAnchor(inkEAnchor.Fill);
+        pageBg.SetTintColor(HDRColor(0.035, 0.035, 0.05, 0.98));
+        pageBg.SetVisible(false);
+        pageBg.Reparent(root);
+        this.m_pageBg = pageBg;
+
+        // Main layout container (Horizontal: Left Info/Actions, Right Presets List)
+        let mainLayout: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        mainLayout.SetName(n"MainLayout");
+        mainLayout.SetAnchor(inkEAnchor.Fill);
+        mainLayout.SetMargin(inkMargin(120.0, 40.0, 120.0, 60.0));
+        mainLayout.SetChildMargin(inkMargin(40.0, 0.0, 40.0, 0.0));
+        mainLayout.Reparent(root);
+
+        // --- LEFT COLUMN: Header & Controls ---
+        let leftColumn: ref<inkVerticalPanel> = new inkVerticalPanel();
+        leftColumn.SetName(n"LeftColumn");
+        leftColumn.SetWidth(650.0);
+        leftColumn.SetChildMargin(inkMargin(0.0, 16.0, 0.0, 16.0));
+        leftColumn.Reparent(mainLayout);
+
+        // Page Title: "BUILD PRESETS"
+        let title: ref<inkText> = new inkText();
+        title.SetName(n"PageTitle");
+        title.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        title.SetFontStyle(n"Bold");
+        title.SetFontSize(64);
+        title.SetLetterCase(textLetterCase.UpperCase);
+        title.SetText("Build Presets");
+        title.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        title.BindProperty(n"tintColor", n"MainColors.Red");
+        title.Reparent(leftColumn);
+
+        // Subtitle / Description
+        let desc: ref<inkText> = new inkText();
+        desc.SetName(n"PageDesc");
+        desc.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        desc.SetFontStyle(n"Medium");
+        desc.SetFontSize(26);
+        desc.SetText("Snapshot, swap, and manage your Attributes, Perks, and Cyberware builds atomically.");
+        desc.SetWrapping(true, 550.0);
+        desc.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        desc.BindProperty(n"tintColor", n"MainColors.Grey");
+        desc.Reparent(leftColumn);
+
+        // Action Buttons Container
+        let actionsPanel: ref<inkVerticalPanel> = new inkVerticalPanel();
+        actionsPanel.SetName(n"ActionsPanel");
+        actionsPanel.SetMargin(inkMargin(0.0, 25.0, 0.0, 0.0));
+        actionsPanel.SetChildMargin(inkMargin(0.0, 16.0, 0.0, 16.0));
+        actionsPanel.Reparent(leftColumn);
+
+        // Button: "SNAPSHOT CURRENT BUILD"
+        let snapshotBtn: ref<SimpleButton> = SimpleButton.Create();
+        snapshotBtn.SetName(n"SnapshotBtn");
+        snapshotBtn.SetText("SNAPSHOT CURRENT BUILD");
+        snapshotBtn.SetWidth(550.0);
+        snapshotBtn.ToggleAnimations(true);
+        snapshotBtn.ToggleSounds(true);
+        snapshotBtn.RegisterToCallback(n"OnBtnClick", this, n"OnSnapshotClicked");
+        snapshotBtn.Reparent(actionsPanel);
+        this.m_snapshotBtn = snapshotBtn;
+
+        // Button: "CLEAR ALL PRESETS"
+        let clearAllBtn: ref<SimpleButton> = SimpleButton.Create();
+        clearAllBtn.SetName(n"ClearAllBtn");
+        clearAllBtn.SetText("CLEAR ALL");
+        clearAllBtn.SetWidth(550.0);
+        clearAllBtn.ToggleAnimations(true);
+        clearAllBtn.ToggleSounds(true);
+        clearAllBtn.RegisterToCallback(n"OnBtnClick", this, n"OnClearAllClicked");
+        clearAllBtn.Reparent(actionsPanel);
+        this.m_clearAllBtn = clearAllBtn;
+
+        // Status Feedback Banner (directly visible in hub menu)
+        let statusText: ref<inkText> = new inkText();
+        statusText.SetName(n"StatusFeedbackText");
+        statusText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        statusText.SetFontStyle(n"Bold");
+        statusText.SetFontSize(24);
+        statusText.SetWrapping(true, 550.0);
+        statusText.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
+        statusText.SetText("");
+        statusText.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        statusText.BindProperty(n"tintColor", n"MainColors.Blue");
+        statusText.SetVisible(false);
+        statusText.Reparent(leftColumn);
+        this.m_statusText = statusText;
+
+        // --- Dynamic Build Inspector Dock on Left Column ---
+        let inspectorBox: ref<inkCanvas> = new inkCanvas();
+        inspectorBox.SetName(n"InspectorBox");
+        inspectorBox.SetSize(Vector2(650.0, 920.0));
+        inspectorBox.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
+        inspectorBox.Reparent(leftColumn);
+
+        let insBg: ref<inkRectangle> = new inkRectangle();
+        insBg.SetName(n"InspectorBg");
+        insBg.SetAnchor(inkEAnchor.Fill);
+        insBg.SetSize(Vector2(650.0, 920.0));
+        insBg.SetOpacity(0.85);
+        insBg.SetStyle(r"base\\gameplay\\gui\\common\\dialogs_popups.inkstyle");
+        insBg.BindProperty(n"tintColor", n"Popup.faderColor");
+        insBg.Reparent(inspectorBox);
+
+        let insBorder: ref<inkRectangle> = new inkRectangle();
+        insBorder.SetName(n"InspectorBorder");
+        insBorder.SetAnchor(inkEAnchor.TopLeft);
+        insBorder.SetAnchorPoint(Vector2(0.0, 0.0));
+        insBorder.SetSize(Vector2(6.0, 920.0));
+        insBorder.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        insBorder.BindProperty(n"tintColor", n"MainColors.Red");
+        insBorder.Reparent(inspectorBox);
+        this.m_inspectorBorder = insBorder;
+
+        let insMain: ref<inkVerticalPanel> = new inkVerticalPanel();
+        insMain.SetName(n"InspectorMain");
+        insMain.SetAnchor(inkEAnchor.TopLeft);
+        insMain.SetMargin(inkMargin(24.0, 18.0, 20.0, 18.0));
+        insMain.SetChildMargin(inkMargin(0.0, 4.0, 0.0, 4.0));
+        insMain.Reparent(inspectorBox);
+
+        // Header Line 1: Mode Tag ([ ACTIVE CHARACTER TELEMETRY ] or [ PRESET BLUEPRINT ])
+        let modeTag: ref<inkText> = new inkText();
+        modeTag.SetName(n"InspectorModeTag");
+        modeTag.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        modeTag.SetFontStyle(n"Bold");
+        modeTag.SetFontSize(24);
+        modeTag.SetLetterCase(textLetterCase.UpperCase);
+        modeTag.SetText("[ ACTIVE CHARACTER TELEMETRY ]");
+        modeTag.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        modeTag.BindProperty(n"tintColor", n"MainColors.Red");
+        modeTag.Reparent(insMain);
+        this.m_inspectorModeTag = modeTag;
+
+        // Header Line 2: Inspected Title (Name of Active V or Preset Name)
+        let insTitle: ref<inkText> = new inkText();
+        insTitle.SetName(n"InspectorTitle");
+        insTitle.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        insTitle.SetFontStyle(n"Bold");
+        insTitle.SetFontSize(36);
+        insTitle.SetText("ACTIVE V");
+        insTitle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        insTitle.BindProperty(n"tintColor", n"MainColors.White");
+        insTitle.Reparent(insMain);
+        this.m_inspectorTitle = insTitle;
+
+        // Header Line 3: Subtitle / Capacity & Timestamp
+        let insSubTitle: ref<inkText> = new inkText();
+        insSubTitle.SetName(n"InspectorSubTitle");
+        insSubTitle.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        insSubTitle.SetFontStyle(n"Medium");
+        insSubTitle.SetFontSize(26);
+        insSubTitle.SetText("LIVE TELEMETRY FROM CURRENT GAMEPLAY STATE");
+        insSubTitle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        insSubTitle.BindProperty(n"tintColor", n"MainColors.Yellow");
+        insSubTitle.Reparent(insMain);
+        this.m_inspectorSubTitle = insSubTitle;
+
+        // Mini-Tabs Navigation Bar (OVERVIEW, PERKS, CHROME, KIT)
+        let tabBar: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        tabBar.SetName(n"InspectorTabBar");
+        tabBar.SetMargin(inkMargin(0.0, 10.0, 0.0, 12.0));
+        tabBar.SetChildMargin(inkMargin(0.0, 0.0, 6.0, 0.0));
+        tabBar.Reparent(insMain);
+
+        let tabOverviewBtn: ref<CompactButton> = CompactButton.Create();
+        tabOverviewBtn.SetName(n"TabOverviewBtn");
+        tabOverviewBtn.SetText("OVERVIEW");
+        tabOverviewBtn.SetWidth(146.0);
+        tabOverviewBtn.SetHeight(52.0);
+        tabOverviewBtn.SetFontSize(22);
+        tabOverviewBtn.SetTextColor(n"MainColors.Red");
+        tabOverviewBtn.ToggleAnimations(true);
+        tabOverviewBtn.ToggleSounds(true);
+        tabOverviewBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabOverviewClicked");
+        tabOverviewBtn.Reparent(tabBar);
+        this.m_inspectorTabOverviewBtn = tabOverviewBtn;
+
+        let tabPerksBtn: ref<CompactButton> = CompactButton.Create();
+        tabPerksBtn.SetName(n"TabPerksBtn");
+        tabPerksBtn.SetText("PERKS");
+        tabPerksBtn.SetWidth(146.0);
+        tabPerksBtn.SetHeight(52.0);
+        tabPerksBtn.SetFontSize(22);
+        tabPerksBtn.SetTextColor(n"MainColors.Grey");
+        tabPerksBtn.ToggleAnimations(true);
+        tabPerksBtn.ToggleSounds(true);
+        tabPerksBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabPerksClicked");
+        tabPerksBtn.Reparent(tabBar);
+        this.m_inspectorTabPerksBtn = tabPerksBtn;
+
+        let tabChromeBtn: ref<CompactButton> = CompactButton.Create();
+        tabChromeBtn.SetName(n"TabChromeBtn");
+        tabChromeBtn.SetText("CHROME");
+        tabChromeBtn.SetWidth(146.0);
+        tabChromeBtn.SetHeight(52.0);
+        tabChromeBtn.SetFontSize(22);
+        tabChromeBtn.SetTextColor(n"MainColors.Grey");
+        tabChromeBtn.ToggleAnimations(true);
+        tabChromeBtn.ToggleSounds(true);
+        tabChromeBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabChromeClicked");
+        tabChromeBtn.Reparent(tabBar);
+        this.m_inspectorTabChromeBtn = tabChromeBtn;
+
+        let tabKitBtn: ref<CompactButton> = CompactButton.Create();
+        tabKitBtn.SetName(n"TabKitBtn");
+        tabKitBtn.SetText("KIT");
+        tabKitBtn.SetWidth(146.0);
+        tabKitBtn.SetHeight(52.0);
+        tabKitBtn.SetFontSize(22);
+        tabKitBtn.SetTextColor(n"MainColors.Grey");
+        tabKitBtn.ToggleAnimations(true);
+        tabKitBtn.ToggleSounds(true);
+        tabKitBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabKitClicked");
+        tabKitBtn.Reparent(tabBar);
+        this.m_inspectorTabKitBtn = tabKitBtn;
+
+        // Dynamic Inspector Content Panel
+        let insContent: ref<inkVerticalPanel> = new inkVerticalPanel();
+        insContent.SetName(n"InspectorContent");
+        insContent.SetChildMargin(inkMargin(0.0, 3.0, 0.0, 3.0));
+        insContent.Reparent(insMain);
+        this.m_inspectorContent = insContent;
+
+        // --- RIGHT COLUMN: Scrollable Presets List ---
+        let rightColumn: ref<inkVerticalPanel> = new inkVerticalPanel();
+        rightColumn.SetName(n"RightColumn");
+        rightColumn.Reparent(mainLayout);
+
+        // Storage Mode Selector: THIS SAVE  /  GLOBAL (CROSS-SAVE)
+        let tabRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        tabRow.SetName(n"StorageTabRow");
+        tabRow.SetChildMargin(inkMargin(0.0, 0.0, 24.0, 0.0));
+        tabRow.SetMargin(inkMargin(0.0, 0.0, 0.0, 20.0));
+        tabRow.Reparent(rightColumn);
+
+        let thisSaveTabBtn: ref<CompactButton> = CompactButton.Create();
+        thisSaveTabBtn.SetName(n"ThisSaveTabBtn");
+        thisSaveTabBtn.SetText("THIS SAVE");
+        thisSaveTabBtn.SetWidth(380.0);
+        thisSaveTabBtn.SetHeight(76.0);
+        thisSaveTabBtn.SetFontSize(34);
+        thisSaveTabBtn.SetTextColor(n"MainColors.Blue");
+        thisSaveTabBtn.ToggleAnimations(true);
+        thisSaveTabBtn.ToggleSounds(true);
+        thisSaveTabBtn.RegisterToCallback(n"OnBtnClick", this, n"OnThisSaveTabClicked");
+        thisSaveTabBtn.Reparent(tabRow);
+        this.m_thisSaveTabBtn = thisSaveTabBtn;
+
+        let globalTabBtn: ref<CompactButton> = CompactButton.Create();
+        globalTabBtn.SetName(n"GlobalTabBtn");
+        globalTabBtn.SetText("GLOBAL (CROSS-SAVE)");
+        globalTabBtn.SetWidth(520.0);
+        globalTabBtn.SetHeight(76.0);
+        globalTabBtn.SetFontSize(34);
+        globalTabBtn.SetTextColor(n"MainColors.Grey");
+        globalTabBtn.ToggleAnimations(true);
+        globalTabBtn.ToggleSounds(true);
+        globalTabBtn.RegisterToCallback(n"OnBtnClick", this, n"OnGlobalTabClicked");
+        globalTabBtn.Reparent(tabRow);
+        this.m_globalTabBtn = globalTabBtn;
+
+        // Header for presets column
+        let listHeading: ref<inkText> = new inkText();
+        listHeading.SetName(n"ListHeading");
+        listHeading.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        listHeading.SetFontStyle(n"Bold");
+        listHeading.SetFontSize(40);
+        listHeading.SetLetterCase(textLetterCase.UpperCase);
+        listHeading.SetText("Saved Loadouts (This Save)");
+        listHeading.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        listHeading.BindProperty(n"tintColor", n"MainColors.White");
+        listHeading.SetMargin(inkMargin(0.0, 8.0, 0.0, 18.0));
+        listHeading.Reparent(rightColumn);
+        this.m_listHeading = listHeading;
+
+        // Vertical panel for preset item rows
+        let listContainer: ref<inkVerticalPanel> = new inkVerticalPanel();
+        listContainer.SetName(n"ListContainer");
+        listContainer.SetChildMargin(inkMargin(0.0, 14.0, 0.0, 14.0));
+        listContainer.Reparent(rightColumn);
+        this.m_listContainer = listContainer;
+
+        // Empty state label
+        let emptyText: ref<inkText> = new inkText();
+        emptyText.SetName(n"EmptyStateText");
+        emptyText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        emptyText.SetFontStyle(n"Italic");
+        emptyText.SetFontSize(30);
+        emptyText.SetText("No saved presets yet.\nClick 'SNAPSHOT CURRENT BUILD' to save your active build.");
+        emptyText.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        emptyText.BindProperty(n"tintColor", n"MainColors.Grey");
+        emptyText.Reparent(rightColumn);
+        this.m_emptyStateText = emptyText;
+
+        // --- MODAL DIALOG OVERLAY (Confirmations, Naming, Renaming) ---
+        let modalOverlay: ref<inkCanvas> = new inkCanvas();
+        modalOverlay.SetName(n"ModalOverlay");
+        modalOverlay.SetAnchor(inkEAnchor.Fill);
+        modalOverlay.SetInteractive(true);
+        modalOverlay.SetVisible(false);
+        modalOverlay.Reparent(root);
+        this.m_modalOverlay = modalOverlay;
+
+        // Dark dimming backdrop
+        let fader: ref<inkRectangle> = new inkRectangle();
+        fader.SetName(n"ModalFader");
+        fader.SetAnchor(inkEAnchor.Fill);
+        fader.SetOpacity(0.88);
+        fader.SetStyle(r"base\\gameplay\\gui\\common\\dialogs_popups.inkstyle");
+        fader.BindProperty(n"tintColor", n"Popup.faderColor");
+        fader.SetInteractive(true);
+        fader.Reparent(modalOverlay);
+
+        // Centered Dialog Frame Box
+        let modalBox: ref<inkCanvas> = new inkCanvas();
+        modalBox.SetName(n"ModalBox");
+        modalBox.SetAnchor(inkEAnchor.Centered);
+        modalBox.SetAnchorPoint(Vector2(0.5, 0.5));
+        modalBox.SetSize(Vector2(1400.0, 820.0));
+        modalBox.SetInteractive(true);
+        modalBox.Reparent(modalOverlay);
+
+        let boxBg: ref<inkRectangle> = new inkRectangle();
+        boxBg.SetName(n"BoxBg");
+        boxBg.SetAnchor(inkEAnchor.Fill);
+        boxBg.SetOpacity(0.95);
+        boxBg.SetStyle(r"base\\gameplay\\gui\\common\\dialogs_popups.inkstyle");
+        boxBg.BindProperty(n"tintColor", n"Popup.faderColor");
+        boxBg.Reparent(modalBox);
+
+        // Accent borders
+        let topBorder: ref<inkRectangle> = new inkRectangle();
+        topBorder.SetName(n"TopBorder");
+        topBorder.SetAnchor(inkEAnchor.TopLeft);
+        topBorder.SetSize(Vector2(1400.0, 6.0));
+        topBorder.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        topBorder.BindProperty(n"tintColor", n"MainColors.Red");
+        topBorder.Reparent(modalBox);
+
+        let leftBorder: ref<inkRectangle> = new inkRectangle();
+        leftBorder.SetName(n"LeftBorder");
+        leftBorder.SetAnchor(inkEAnchor.TopLeft);
+        leftBorder.SetSize(Vector2(6.0, 820.0));
+        leftBorder.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        leftBorder.BindProperty(n"tintColor", n"MainColors.Red");
+        leftBorder.Reparent(modalBox);
+
+        // Content Layout inside Modal Box
+        let modalContent: ref<inkVerticalPanel> = new inkVerticalPanel();
+        modalContent.SetName(n"ModalContent");
+        modalContent.SetAnchor(inkEAnchor.TopLeft);
+        modalContent.SetMargin(inkMargin(60.0, 36.0, 60.0, 32.0));
+        modalContent.SetChildMargin(inkMargin(0.0, 10.0, 0.0, 10.0));
+        modalContent.Reparent(modalBox);
+
+        let modalTitle: ref<inkText> = new inkText();
+        modalTitle.SetName(n"ModalTitle");
+        modalTitle.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        modalTitle.SetFontStyle(n"Bold");
+        modalTitle.SetFontSize(46);
+        modalTitle.SetLetterCase(textLetterCase.UpperCase);
+        modalTitle.SetText("CONFIRMATION");
+        modalTitle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
+        modalTitle.Reparent(modalContent);
+        this.m_modalTitle = modalTitle;
+
+        let modalMessage: ref<inkText> = new inkText();
+        modalMessage.SetName(n"ModalMessage");
+        modalMessage.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        modalMessage.SetFontStyle(n"Medium");
+        modalMessage.SetFontSize(26);
+        modalMessage.SetWrapping(true, 1280.0);
+        modalMessage.SetText("Message goes here");
+        modalMessage.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        modalMessage.BindProperty(n"tintColor", n"MainColors.White");
+        modalMessage.Reparent(modalContent);
+        this.m_modalMessage = modalMessage;
+
+        // Text input field for Naming and Renaming
+        let inputContainer: ref<inkCanvas> = new inkCanvas();
+        inputContainer.SetName(n"InputContainer");
+        inputContainer.SetSize(Vector2(1280.0, 80.0));
+        inputContainer.SetMargin(inkMargin(0.0, 8.0, 0.0, 8.0));
+        inputContainer.Reparent(modalContent);
+
+        let modalInput: ref<HubTextInput> = HubTextInput.Create();
+        modalInput.SetName(n"ModalTextInput");
+        modalInput.SetWidth(1280.0);
+        modalInput.SetMaxLength(40);
+        modalInput.Reparent(inputContainer);
+        this.m_modalInput = modalInput;
+        this.m_modalInputContainer = inputContainer;
+
+        // Snapshot Options Toggles Row (Weapons and Cyberdeck Quickhacks)
+        let togglesRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        togglesRow.SetName(n"SnapshotTogglesRow");
+        togglesRow.SetMargin(inkMargin(0.0, 10.0, 0.0, 10.0));
+        togglesRow.SetChildMargin(inkMargin(0.0, 0.0, 24.0, 0.0));
+        togglesRow.SetVisible(false);
+        togglesRow.Reparent(modalContent);
+        this.m_modalTogglesRow = togglesRow;
+
+        let weaponsToggle: ref<CompactButton> = CompactButton.Create();
+        weaponsToggle.SetName(n"ModalWeaponsToggle");
+        weaponsToggle.SetText("[X] INCLUDE WEAPONS & GADGETS");
+        weaponsToggle.SetWidth(628.0);
+        weaponsToggle.SetHeight(64.0);
+        weaponsToggle.SetFontSize(24);
+        weaponsToggle.SetTextColor(n"MainColors.Blue");
+        weaponsToggle.ToggleAnimations(true);
+        weaponsToggle.ToggleSounds(true);
+        weaponsToggle.RegisterToCallback(n"OnBtnClick", this, n"OnWeaponsToggleClicked");
+        weaponsToggle.Reparent(togglesRow);
+        this.m_modalWeaponsToggle = weaponsToggle;
+
+        let quickhacksToggle: ref<CompactButton> = CompactButton.Create();
+        quickhacksToggle.SetName(n"ModalQuickhacksToggle");
+        quickhacksToggle.SetText("[X] INCLUDE QUICKHACKS");
+        quickhacksToggle.SetWidth(628.0);
+        quickhacksToggle.SetHeight(64.0);
+        quickhacksToggle.SetFontSize(24);
+        quickhacksToggle.SetTextColor(n"MainColors.Blue");
+        quickhacksToggle.ToggleAnimations(true);
+        quickhacksToggle.ToggleSounds(true);
+        quickhacksToggle.RegisterToCallback(n"OnBtnClick", this, n"OnQuickhacksToggleClicked");
+        quickhacksToggle.Reparent(togglesRow);
+        this.m_modalQuickhacksToggle = quickhacksToggle;
+
+        // Modal Action Buttons Row (Primary: Standard Load / Confirm & Cancel)
+        let modalBtnRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        modalBtnRow.SetName(n"ModalBtnRow");
+        modalBtnRow.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
+        modalBtnRow.SetChildMargin(inkMargin(0.0, 0.0, 24.0, 0.0));
+        modalBtnRow.Reparent(modalContent);
+
+        let confirmBtn: ref<CompactButton> = CompactButton.Create();
+        confirmBtn.SetName(n"ModalConfirmBtn");
+        confirmBtn.SetText("CONFIRM");
+        confirmBtn.SetWidth(440.0);
+        confirmBtn.SetHeight(74.0);
+        confirmBtn.SetFontSize(30);
+        confirmBtn.SetTextColor(n"MainColors.Red");
+        confirmBtn.ToggleAnimations(true);
+        confirmBtn.ToggleSounds(true);
+        confirmBtn.RegisterToCallback(n"OnBtnClick", this, n"OnModalConfirmClicked");
+        confirmBtn.Reparent(modalBtnRow);
+        this.m_modalConfirmBtn = confirmBtn;
+
+        let cancelBtn: ref<CompactButton> = CompactButton.Create();
+        cancelBtn.SetName(n"ModalCancelBtn");
+        cancelBtn.SetText("CANCEL");
+        cancelBtn.SetWidth(250.0);
+        cancelBtn.SetHeight(74.0);
+        cancelBtn.SetFontSize(30);
+        cancelBtn.SetTextColor(n"MainColors.Grey");
+        cancelBtn.ToggleAnimations(true);
+        cancelBtn.ToggleSounds(true);
+        cancelBtn.RegisterToCallback(n"OnBtnClick", this, n"OnModalCancelClicked");
+        cancelBtn.Reparent(modalBtnRow);
+        this.m_modalCancelBtn = cancelBtn;
+
+        // Force Load Sub-Footer Zone (Demoted danger zone in audit view)
+        let forceRow: ref<inkVerticalPanel> = new inkVerticalPanel();
+        forceRow.SetName(n"ModalForceRow");
+        forceRow.SetMargin(inkMargin(0.0, 14.0, 0.0, 0.0));
+        forceRow.SetVisible(false);
+        forceRow.Reparent(modalContent);
+        this.m_modalForceRow = forceRow;
+
+        let forceDivider: ref<inkRectangle> = new inkRectangle();
+        forceDivider.SetName(n"ModalForceDivider");
+        forceDivider.SetSize(Vector2(1280.0, 2.0));
+        forceDivider.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        forceDivider.BindProperty(n"tintColor", n"MainColors.Grey");
+        forceDivider.SetOpacity(0.40);
+        forceDivider.Reparent(forceRow);
+
+        let forceActionRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        forceActionRow.SetName(n"ModalForceActionRow");
+        forceActionRow.SetMargin(inkMargin(0.0, 12.0, 0.0, 0.0));
+        forceActionRow.SetChildMargin(inkMargin(0.0, 0.0, 20.0, 0.0));
+        forceActionRow.Reparent(forceRow);
+
+        let forceLabel: ref<inkText> = new inkText();
+        forceLabel.SetName(n"ModalForceLabel");
+        forceLabel.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        forceLabel.SetFontStyle(n"Medium");
+        forceLabel.SetFontSize(24);
+        forceLabel.SetText("Missing points or items?");
+        forceLabel.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        forceLabel.BindProperty(n"tintColor", n"MainColors.Grey");
+        forceLabel.SetMargin(inkMargin(0.0, 18.0, 0.0, 0.0));
+        forceLabel.Reparent(forceActionRow);
+
+        let forceBtn: ref<CompactButton> = CompactButton.Create();
+        forceBtn.SetName(n"ModalForceBtn");
+        forceBtn.SetText("FORCE LOAD (AUTO-GRANT)");
+        forceBtn.SetWidth(470.0);
+        forceBtn.SetHeight(70.0);
+        forceBtn.SetFontSize(26);
+        forceBtn.SetTextColor(n"MainColors.Red");
+        forceBtn.ToggleAnimations(true);
+        forceBtn.ToggleSounds(true);
+        forceBtn.RegisterToCallback(n"OnBtnClick", this, n"OnModalForceClicked");
+        forceBtn.Reparent(forceActionRow);
+        this.m_modalForceBtn = forceBtn;
+
+        this.SetRootWidget(root);
+    }
+
+    // ========================================================================
+    // BUILD INSPECTOR DOCK METHODS & EVENT HANDLERS
+    // ========================================================================
+
+    // Mini-Tab Navigation Callbacks
+    protected cb func OnTabOverviewClicked(widget: wref<inkWidget>) {
+        this.m_inspectorActiveTab = 0;
+        this.RefreshInspector();
+    }
+
+    protected cb func OnTabPerksClicked(widget: wref<inkWidget>) {
+        this.m_inspectorActiveTab = 1;
+        this.RefreshInspector();
+    }
+
+    protected cb func OnTabChromeClicked(widget: wref<inkWidget>) {
+        this.m_inspectorActiveTab = 2;
+        this.RefreshInspector();
+    }
+
+    protected cb func OnTabKitClicked(widget: wref<inkWidget>) {
+        this.m_inspectorActiveTab = 3;
+        this.RefreshInspector();
+    }
+
+    // Direct Load from Inspector Dock
+    protected cb func OnInspectorLoadClicked(widget: wref<inkWidget>) {
+        if IsDefined(this.m_inspectedPreset) {
+            this.OnPresetLoadRequested(this.m_inspectedPreset);
+        }
+    }
+
+    // Preset Card Selection Callback (Hooked from PresetListItemController)
+    public func OnPresetCardSelected(preset: ref<BuildPreset>, card: ref<PresetListItemController>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if Equals(this.m_selectedCard, card) {
+            // Deselect card and revert to Active Character telemetry
+            card.SetSelected(false);
+            this.m_inspectedPreset = null;
+            this.m_selectedCard = null;
+            if IsDefined(player) {
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_close");
+            }
+        } else {
+            // Deselect previous card if any
+            if IsDefined(this.m_selectedCard) {
+                this.m_selectedCard.SetSelected(false);
+            }
+            this.m_selectedCard = card;
+            this.m_inspectedPreset = preset;
+            card.SetSelected(true);
+            if IsDefined(player) {
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+            }
+        }
+        this.RefreshInspector();
+    }
+
+    // Refreshes the Build Inspector Dock
+    public func RefreshInspector() {
+        if !IsDefined(this.m_inspectorContent) {
+            return;
+        }
+
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if !IsDefined(player) {
+            return;
+        }
+
+        let devData: ref<PlayerDevelopmentData> = PlayerDevelopmentSystem.GetData(player);
+        if !IsDefined(devData) {
+            return;
+        }
+
+        this.m_inspectorContent.RemoveAllChildren();
+
+        let targetPreset: ref<BuildPreset>;
+        let isInspectingV: Bool = false;
+
+        if IsDefined(this.m_inspectedPreset) {
+            targetPreset = this.m_inspectedPreset;
+        } else {
+            if !IsDefined(this.m_activeVSnapshot) {
+                this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Active V", true, true);
+            }
+            targetPreset = this.m_activeVSnapshot;
+            isInspectingV = true;
+        }
+
+        if !IsDefined(targetPreset) {
+            return;
+        }
+
+        // Update Header & Border
+        let themeColor: CName;
+        if isInspectingV {
+            if targetPreset.HasExpandedSlots() {
+                this.m_inspectorModeTag.SetText("[ ACTIVE CHARACTER TELEMETRY • MODDED ]");
+            } else {
+                this.m_inspectorModeTag.SetText("[ ACTIVE CHARACTER TELEMETRY ]");
+            }
+            this.m_inspectorModeTag.BindProperty(n"tintColor", n"MainColors.Red");
+            this.m_inspectorBorder.BindProperty(n"tintColor", n"MainColors.Red");
+            this.m_inspectorTitle.SetText("ACTIVE V");
+            this.m_inspectorSubTitle.SetText("LIVE TELEMETRY FROM CURRENT GAMEPLAY STATE");
+            themeColor = n"MainColors.Red";
+        } else {
+            if targetPreset.HasExpandedSlots() {
+                this.m_inspectorModeTag.SetText("[ PRESET BLUEPRINT • MODDED ]");
+            } else {
+                this.m_inspectorModeTag.SetText("[ PRESET BLUEPRINT ]");
+            }
+            themeColor = this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue";
+            this.m_inspectorModeTag.BindProperty(n"tintColor", themeColor);
+            this.m_inspectorBorder.BindProperty(n"tintColor", themeColor);
+            this.m_inspectorTitle.SetText(targetPreset.GetPresetName());
+            let subStr: String = targetPreset.GetCapacityText();
+            let timeStr: String = targetPreset.GetTimestamp();
+            if StrLen(timeStr) > 0 {
+                subStr += "   •   " + timeStr;
+            }
+            this.m_inspectorSubTitle.SetText(subStr);
+        }
+
+        // Highlight Active Mini-Tab Button
+        let activeColor: CName = isInspectingV ? n"MainColors.Red" : (this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+
+        this.m_inspectorTabOverviewBtn.SetTextColor((this.m_inspectorActiveTab == 0) ? activeColor : n"MainColors.Grey");
+        this.m_inspectorTabPerksBtn.SetTextColor((this.m_inspectorActiveTab == 1) ? activeColor : n"MainColors.Grey");
+        this.m_inspectorTabChromeBtn.SetTextColor((this.m_inspectorActiveTab == 2) ? activeColor : n"MainColors.Grey");
+        this.m_inspectorTabKitBtn.SetTextColor((this.m_inspectorActiveTab == 3) ? activeColor : n"MainColors.Grey");
+
+        switch this.m_inspectorActiveTab {
+            case 0:
+                this.RenderInspectorOverview(targetPreset, isInspectingV, themeColor);
+                break;
+            case 1:
+                this.RenderInspectorPerks(targetPreset, devData, themeColor);
+                break;
+            case 2:
+                this.RenderInspectorChrome(targetPreset, themeColor);
+                break;
+            case 3:
+                this.RenderInspectorKit(targetPreset, themeColor);
+                break;
+            default:
+                this.RenderInspectorOverview(targetPreset, isInspectingV, themeColor);
+                break;
+        };
+    }
+
+    private func AddInspectorLabel(text: String, fontSize: Int32, fontStyle: CName, colorProp: CName, opt isUpper: Bool) -> ref<inkText> {
+        let txt: ref<inkText> = new inkText();
+        txt.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+        txt.SetFontStyle(fontStyle);
+        txt.SetFontSize(fontSize);
+        if isUpper {
+            txt.SetLetterCase(textLetterCase.UpperCase);
+        }
+        txt.SetWrapping(true, 600.0);
+        txt.SetText(text);
+        txt.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        txt.BindProperty(n"tintColor", colorProp);
+        txt.Reparent(this.m_inspectorContent);
+        return txt;
+    }
+
+    private func AddInspectorSpacer(height: Float) -> Void {
+        let spacer: ref<inkCanvas> = new inkCanvas();
+        spacer.SetSize(Vector2(600.0, height));
+        spacer.Reparent(this.m_inspectorContent);
+    }
+
+    private func RenderInspectorOverview(preset: ref<BuildPreset>, isInspectingV: Bool, themeColor: CName) {
+        // Attribute breakdown
+        this.AddInspectorLabel("ATTRIBUTES", 28, n"Bold", themeColor, true);
+        let attrRow1: String = "BODY " + ToString(preset.body) + "     REF " + ToString(preset.reflexes) + "     TECH " + ToString(preset.technicalAbility);
+        this.AddInspectorLabel(attrRow1, 30, n"Bold", n"MainColors.White");
+        let attrRow2: String = "INT " + ToString(preset.intelligence) + "      COOL " + ToString(preset.cool);
+        this.AddInspectorLabel(attrRow2, 30, n"Bold", n"MainColors.White");
+
+        this.AddInspectorSpacer(12.0);
+
+        // Cyberware capacity
+        this.AddInspectorLabel("HUMANITY & CAPACITY", 28, n"Bold", themeColor, true);
+        let capStr: String = ToString(preset.cyberwareCapacity) + " / " + ToString(preset.maxCyberwareCapacity) + " Humanity Cost";
+        this.AddInspectorLabel(capStr, 30, n"Bold", n"MainColors.Yellow");
+
+        this.AddInspectorSpacer(12.0);
+
+        // Progression & Modules
+        this.AddInspectorLabel("PROGRESSION ALLOCATION", 28, n"Bold", themeColor, true);
+        let perkPoints: Int32 = preset.GetTotalRequiredPerkPoints();
+        let relicPoints: Int32 = preset.GetTotalRequiredRelicPoints();
+        let progStr: String = "Perks: " + ToString(perkPoints) + " pts invested";
+        if relicPoints > 0 {
+            progStr += "  •  Relic: " + ToString(relicPoints) + " pts";
+        }
+        this.AddInspectorLabel(progStr, 28, n"Medium", n"MainColors.White");
+
+        this.AddInspectorSpacer(12.0);
+
+        this.AddInspectorLabel("SAVED BLUEPRINT MODULES", 28, n"Bold", themeColor, true);
+        this.AddInspectorLabel("• Cyberware: " + ToString(ArraySize(preset.cyberware)) + " installed pieces", 28, n"Medium", n"MainColors.White");
+
+        if preset.HasWeapons() {
+            this.AddInspectorLabel("• Arsenal: " + ToString(ArraySize(preset.weapons)) + " weapons + tactical quickslots", 28, n"Medium", n"MainColors.White");
+        } else {
+            this.AddInspectorLabel("• Arsenal: No weapons included in preset", 28, n"Medium", n"MainColors.Grey");
+        }
+
+        if preset.HasQuickhacks() {
+            this.AddInspectorLabel("• Cyberdeck: " + ToString(ArraySize(preset.quickhacks)) + " quickhacks loaded", 28, n"Medium", n"MainColors.White");
+        } else {
+            this.AddInspectorLabel("• Cyberdeck: No quickhacks included in preset", 28, n"Medium", n"MainColors.Grey");
+        }
+
+        // Direct Load button inside the inspector dock when inspecting a preset
+        if !isInspectingV {
+            this.AddInspectorSpacer(18.0);
+            let loadBtn: ref<CompactButton> = CompactButton.Create();
+            loadBtn.SetName(n"InspectorLoadBtn");
+            loadBtn.SetText("APPLY THIS PRESET (LOAD)");
+            loadBtn.SetWidth(460.0);
+            loadBtn.SetHeight(64.0);
+            loadBtn.SetFontSize(26);
+            loadBtn.SetTextColor(themeColor);
+            loadBtn.ToggleAnimations(true);
+            loadBtn.ToggleSounds(true);
+            loadBtn.RegisterToCallback(n"OnBtnClick", this, n"OnInspectorLoadClicked");
+            loadBtn.Reparent(this.m_inspectorContent);
+        }
+    }
+
+    private func RenderInspectorPerks(preset: ref<BuildPreset>, devData: ref<PlayerDevelopmentData>, themeColor: CName) {
+        this.AddInspectorLabel("PERK TREE ALLOCATIONS", 28, n"Bold", themeColor, true);
+
+        let bodyPts: Int32 = 0;
+        let refPts: Int32 = 0;
+        let techPts: Int32 = 0;
+        let intPts: Int32 = 0;
+        let coolPts: Int32 = 0;
+        let relicPts: Int32 = 0;
+        BuildPresetInspector.GetTreePointTally(devData, preset, bodyPts, refPts, techPts, intPts, coolPts, relicPts);
+
+        let row1: String = "BODY: " + ToString(bodyPts) + " pts          REFLEXES: " + ToString(refPts) + " pts";
+        let row2: String = "TECH: " + ToString(techPts) + " pts          INTEL: " + ToString(intPts) + " pts";
+        let row3: String = "COOL: " + ToString(coolPts) + " pts          RELIC: " + ToString(relicPts) + " pts";
+        this.AddInspectorLabel(row1, 28, n"Bold", n"MainColors.White");
+        this.AddInspectorLabel(row2, 28, n"Bold", n"MainColors.White");
+        this.AddInspectorLabel(row3, 28, n"Bold", n"MainColors.White");
+
+        this.AddInspectorSpacer(16.0);
+
+        this.AddInspectorLabel("KEYSTONE & CAPSTONE PERKS", 28, n"Bold", themeColor, true);
+        let keystones: array<String> = BuildPresetInspector.GetKeystonePerks(preset.perks);
+        let kCount: Int32 = ArraySize(keystones);
+        if kCount == 0 {
+            this.AddInspectorLabel("No Tier 3+ milestone or capstone perks equipped.", 26, n"Medium", n"MainColors.Grey");
+        } else {
+            let i: Int32 = 0;
+            let limit: Int32 = (kCount > 10) ? 10 : kCount;
+            while i < limit {
+                this.AddInspectorLabel("• " + keystones[i], 26, n"Bold", n"MainColors.White");
+                i += 1;
+            }
+            if kCount > 10 {
+                this.AddInspectorLabel("• ... and " + ToString(kCount - 10) + " more", 24, n"Medium", n"MainColors.Grey");
+            }
+        }
+    }
+
+    private func RenderInspectorChrome(preset: ref<BuildPreset>, themeColor: CName) {
+        this.AddInspectorLabel("ANATOMICAL CHROME MATRIX", 28, n"Bold", themeColor, true);
+
+        this.RenderChromeAreaRow("OPERATING SYSTEM", preset, gamedataEquipmentArea.SystemReplacementCW, themeColor);
+        this.RenderChromeAreaRow("ARMS", preset, gamedataEquipmentArea.ArmsCW, themeColor);
+        this.RenderChromeAreaRow("SKELETON", preset, gamedataEquipmentArea.MusculoskeletalSystemCW, themeColor);
+        this.RenderChromeAreaRow("CIRCULATORY", preset, gamedataEquipmentArea.CardiovascularSystemCW, themeColor);
+        this.RenderChromeAreaRow("INTEGUMENTARY", preset, gamedataEquipmentArea.IntegumentarySystemCW, themeColor);
+        this.RenderChromeAreaRow("NERVOUS SYSTEM", preset, gamedataEquipmentArea.NervousSystemCW, themeColor);
+        this.RenderChromeAreaRow("FRONTAL CORTEX", preset, gamedataEquipmentArea.FrontalCortexCW, themeColor);
+        this.RenderChromeAreaRow("OCULAR SYSTEM", preset, gamedataEquipmentArea.EyesCW, themeColor);
+        this.RenderChromeAreaRow("HANDS & LEGS", preset, gamedataEquipmentArea.HandsCW, themeColor);
+    }
+
+    private func RenderChromeAreaRow(areaName: String, preset: ref<BuildPreset>, area: gamedataEquipmentArea, themeColor: CName) {
+        let contentStr: String = BuildPresetInspector.FormatCyberwareArea(preset.cyberware, area);
+        if Equals(area, gamedataEquipmentArea.HandsCW) {
+            let legsStr: String = BuildPresetInspector.FormatCyberwareArea(preset.cyberware, gamedataEquipmentArea.LegsCW);
+            if !Equals(legsStr, "None equipped") {
+                if !Equals(contentStr, "None equipped") {
+                    contentStr += "  •  " + legsStr;
+                } else {
+                    contentStr = legsStr;
+                }
+            }
+        }
+        if !Equals(contentStr, "None equipped") {
+            let areaLabel: String = areaName;
+            if Equals(area, gamedataEquipmentArea.SystemReplacementCW) && preset.HasMultiOS() {
+                areaLabel += " [MULTI-OS]";
+            } else if preset.HasExpandedSlotsInArea(area) {
+                areaLabel += " [MODDED]";
+            }
+            this.AddInspectorLabel(areaLabel + ":", 24, n"Bold", themeColor);
+            this.AddInspectorLabel(contentStr, 26, n"Medium", n"MainColors.White");
+            this.AddInspectorSpacer(4.0);
+        }
+    }
+
+    private func RenderInspectorKit(preset: ref<BuildPreset>, themeColor: CName) {
+        // Weapons
+        this.AddInspectorLabel("ARSENAL & WEAPONS", 28, n"Bold", themeColor, true);
+        let wCount: Int32 = ArraySize(preset.weapons);
+        if wCount == 0 {
+            this.AddInspectorLabel("No weapons stored in this preset.", 26, n"Medium", n"MainColors.Grey");
+        } else {
+            let i: Int32 = 0;
+            while i < wCount {
+                let slotName: String = "Slot " + ToString(preset.weapons[i].slotIndex + 1);
+                if preset.weapons[i].slotIndex == 0 { slotName = "Slot 1 (Primary)"; }
+                else if preset.weapons[i].slotIndex == 1 { slotName = "Slot 2 (Secondary)"; }
+                else if preset.weapons[i].slotIndex == 2 { slotName = "Slot 3 (Sidearm)"; }
+                let wName: String = BuildPresetInspector.FormatWeaponName(preset.weapons[i].itemID);
+                this.AddInspectorLabel("• " + slotName + ": " + wName, 26, n"Medium", n"MainColors.White");
+                i += 1;
+            }
+        }
+
+        this.AddInspectorSpacer(12.0);
+
+        // Tactical Quickslots
+        this.AddInspectorLabel("TACTICAL QUICKSLOTS", 28, n"Bold", themeColor, true);
+        let qsCount: Int32 = ArraySize(preset.quickslots);
+        if qsCount == 0 {
+            this.AddInspectorLabel("No quickslots stored in this preset.", 26, n"Medium", n"MainColors.Grey");
+        } else {
+            let j: Int32 = 0;
+            while j < qsCount {
+                let qsLabel: String = "Tactical";
+                if preset.quickslots[j].slotType == 0 { qsLabel = "Consumable (Healing/Stim)"; }
+                else if preset.quickslots[j].slotType == 1 { qsLabel = "Combat Gadget (Grenade/Camo)"; }
+                let qsName: String = BuildPresetInspector.FormatWeaponName(preset.quickslots[j].itemID);
+                this.AddInspectorLabel("• " + qsLabel + ": " + qsName, 26, n"Medium", n"MainColors.White");
+                j += 1;
+            }
+        }
+
+        this.AddInspectorSpacer(12.0);
+
+        // Cyberdeck Quickhacks
+        this.AddInspectorLabel("CYBERDECK PROGRAMS (QUICKHACKS)", 28, n"Bold", themeColor, true);
+        let qhCount: Int32 = ArraySize(preset.quickhacks);
+        if qhCount == 0 {
+            this.AddInspectorLabel("No quickhacks stored in this preset.", 26, n"Medium", n"MainColors.Grey");
+        } else {
+            let k: Int32 = 0;
+            while k < qhCount {
+                let qhName: String = BuildPresetInspector.FormatQuickhackName(preset.quickhacks[k]);
+                this.AddInspectorLabel("• Slot " + ToString(k + 1) + ": " + qhName, 26, n"Medium", n"MainColors.White");
+                k += 1;
+            }
+        }
+    }
+
+    public func UpdateOverview() {
+        this.RefreshInspector();
+    }
+
+    protected cb func OnThisSaveTabClicked(widget: wref<inkWidget>) {
+        this.m_isGlobalView = false;
+        this.m_inspectedPreset = null;
+        this.m_selectedCard = null;
+        this.RefreshList();
+    }
+
+    protected cb func OnGlobalTabClicked(widget: wref<inkWidget>) {
+        this.m_isGlobalView = true;
+        this.m_inspectedPreset = null;
+        this.m_selectedCard = null;
+        this.RefreshList();
+    }
+
+    // Refreshes the list UI dynamically based on presets in storage
+    public func RefreshList() {
+        if !IsDefined(this.m_listContainer) {
+            return;
+        }
+
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if IsDefined(player) {
+            this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Active V", true, true);
+        }
+
+        let savedInspectedName: CName = n"";
+        if IsDefined(this.m_inspectedPreset) {
+            savedInspectedName = this.m_inspectedPreset.name;
+        }
+
+        // Clear existing card widgets
+        this.m_listContainer.RemoveAllChildren();
+        this.m_inspectedPreset = null;
+        this.m_selectedCard = null;
+
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+        if !IsDefined(system) {
+            return;
+        }
+
+        // Update Tab Button Labels and Colors to indicate active state
+        if IsDefined(this.m_thisSaveTabBtn) && IsDefined(this.m_globalTabBtn) {
+            if this.m_isGlobalView {
+                this.m_thisSaveTabBtn.SetText("THIS SAVE");
+                this.m_thisSaveTabBtn.SetTextColor(n"MainColors.Grey");
+                this.m_globalTabBtn.SetText("GLOBAL (CROSS-SAVE)");
+                this.m_globalTabBtn.SetTextColor(n"MainColors.Yellow");
+            } else {
+                this.m_thisSaveTabBtn.SetText("THIS SAVE");
+                this.m_thisSaveTabBtn.SetTextColor(n"MainColors.Blue");
+                this.m_globalTabBtn.SetText("GLOBAL (CROSS-SAVE)");
+                this.m_globalTabBtn.SetTextColor(n"MainColors.Grey");
+            }
+        }
+
+        // Update Snapshot Button Label
+        if IsDefined(this.m_snapshotBtn) {
+            if this.m_isGlobalView {
+                this.m_snapshotBtn.SetText("SNAPSHOT TO GLOBAL");
+            } else {
+                this.m_snapshotBtn.SetText("SNAPSHOT TO THIS SAVE");
+            }
+        }
+
+        // Update Heading
+        if IsDefined(this.m_listHeading) {
+            if this.m_isGlobalView {
+                this.m_listHeading.SetText("Global Loadouts (All Saves)");
+            } else {
+                this.m_listHeading.SetText("Saved Loadouts (This Save)");
+            }
+        }
+
+        if this.m_isGlobalView {
+            // GLOBAL VIEW
+            if !system.IsCETAvailable() {
+                this.m_emptyStateText.SetText("Global cross-save storage requires Cyber Engine Tweaks (CET).\nInstall CET to access and share presets across all your game saves.");
+                this.m_emptyStateText.SetVisible(true);
+                this.UpdateOverview();
+                return;
+            }
+
+            let globalPresets: array<ref<BuildPreset>> = system.GetGlobalPresets();
+            let count: Int32 = ArraySize(globalPresets);
+
+            if count == 0 {
+                this.m_emptyStateText.SetText("No global presets saved yet.\nClick 'SNAPSHOT TO GLOBAL' or click 'EXPORT' on any local preset to make it global.");
+                this.m_emptyStateText.SetVisible(true);
+                this.UpdateOverview();
+                return;
+            }
+
+            this.m_emptyStateText.SetVisible(false);
+
+            let i: Int32 = 0;
+            while i < count {
+                let itemController: ref<PresetListItemController> = PresetListItemController.Create();
+                itemController.Setup(globalPresets[i], i, true, this);
+                itemController.Reparent(this.m_listContainer);
+                if IsNameValid(savedInspectedName) && Equals(globalPresets[i].name, savedInspectedName) {
+                    this.m_inspectedPreset = globalPresets[i];
+                    this.m_selectedCard = itemController;
+                    itemController.SetSelected(true);
+                }
+                i += 1;
+            }
+        } else {
+            // LOCAL VIEW (This Save)
+            let localPresets: array<ref<BuildPreset>> = system.GetPresets();
+            let count: Int32 = ArraySize(localPresets);
+
+            if count == 0 {
+                this.m_emptyStateText.SetText("No local presets saved for this character yet.\nClick 'SNAPSHOT TO THIS SAVE' to save your active build.");
+                this.m_emptyStateText.SetVisible(true);
+                this.UpdateOverview();
+                return;
+            }
+
+            this.m_emptyStateText.SetVisible(false);
+
+            let i: Int32 = 0;
+            while i < count {
+                let itemController: ref<PresetListItemController> = PresetListItemController.Create();
+                itemController.Setup(localPresets[i], i, false, this);
+                itemController.Reparent(this.m_listContainer);
+                if IsNameValid(savedInspectedName) && Equals(localPresets[i].name, savedInspectedName) {
+                    this.m_inspectedPreset = localPresets[i];
+                    this.m_selectedCard = itemController;
+                    itemController.SetSelected(true);
+                }
+                i += 1;
+            }
+        }
+
+        this.UpdateOverview();
+    }
+
+    // Displays an in-page feedback banner directly in the Hub Menu
+    public func ShowStatus(msg: String, statusType: Int32) {
+        if IsDefined(this.m_statusText) {
+            this.m_statusText.SetText(msg);
+            this.m_statusText.SetVisible(true);
+            if statusType == 0 {
+                // Success: Blue / Cyan
+                this.m_statusText.BindProperty(n"tintColor", n"MainColors.Blue");
+            } else if statusType == 1 {
+                // Warning / Notice: Yellow
+                this.m_statusText.BindProperty(n"tintColor", n"MainColors.Yellow");
+            } else {
+                // Error: Red
+                this.m_statusText.BindProperty(n"tintColor", n"MainColors.Red");
+            }
+        }
+    }
+
+    // Triggered when "SNAPSHOT" button is clicked (Left Column)
+    protected cb func OnSnapshotClicked(widget: wref<inkWidget>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+
+        if IsDefined(player) && IsDefined(system) {
+            if this.m_isGlobalView && !system.IsCETAvailable() {
+                this.ShowStatus("CET required for Global Presets!", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                return;
+            }
+
+            if this.m_isGlobalView && !system.CanAddGlobalPreset() {
+                this.ShowStatus("GLOBAL PRESET LIMIT REACHED (50 max)!", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                return;
+            }
+
+            if !this.m_isGlobalView && !system.CanAddPreset() {
+                this.ShowStatus("LOCAL PRESET LIMIT REACHED (20 max)!", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                return;
+            }
+
+            let nextIndex: Int32 = this.m_isGlobalView ? (system.GetGlobalCount() + 1) : (system.GetCount() + 1);
+            let prefix: String = this.m_isGlobalView ? "Global #" : "Build #";
+            let defaultName: String = prefix + ToString(nextIndex);
+
+            // Check if player has a Cyberdeck equipped (searches all slots for CyberwareEx multi-OS compatibility)
+            let eqData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+            let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+            let osItem: ItemID = BuildPresetManager.GetEquippedCyberdeck(eqData, ts, player);
+            let hasCyberdeck: Bool = ItemID.IsValid(osItem);
+
+            // Configure Weapons & Quickslots Toggle (Default: Checked)
+            this.m_snapshotIncludeWeapons = true;
+            this.m_modalWeaponsToggle.SetText("[X] INCLUDE WEAPONS & GADGETS");
+            this.m_modalWeaponsToggle.SetTextColor(this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+            this.m_modalWeaponsToggle.SetDisabled(false);
+            this.m_modalWeaponsToggle.SetOpacity(1.0);
+
+            // Configure Quickhacks Toggle (Default: Checked if Deck equipped, Greyed out if not)
+            if hasCyberdeck {
+                this.m_snapshotIncludeQuickhacks = true;
+                this.m_modalQuickhacksToggle.SetText("[X] INCLUDE QUICKHACKS");
+                this.m_modalQuickhacksToggle.SetTextColor(this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+                this.m_modalQuickhacksToggle.SetDisabled(false);
+                this.m_modalQuickhacksToggle.SetOpacity(1.0);
+            } else {
+                this.m_snapshotIncludeQuickhacks = false;
+                this.m_modalQuickhacksToggle.SetText("[  ] QUICKHACKS (NO CYBERDECK)");
+                this.m_modalQuickhacksToggle.SetTextColor(n"MainColors.Grey");
+                this.m_modalQuickhacksToggle.SetDisabled(true);
+                this.m_modalQuickhacksToggle.SetOpacity(0.35);
+            }
+            this.m_modalTogglesRow.SetVisible(true);
+
+            this.m_modalMode = 1;
+            this.m_modalTitle.SetText(this.m_isGlobalView ? "SNAPSHOT TO GLOBAL" : "SNAPSHOT TO THIS SAVE");
+            this.m_modalTitle.BindProperty(n"tintColor", this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+            this.m_modalMessage.SetText("Enter a name for this build preset and choose snapshot options:");
+            this.m_modalInput.SetText(defaultName);
+            this.m_modalInputContainer.SetVisible(true);
+            this.m_modalConfirmBtn.SetText("SAVE SNAPSHOT");
+            this.m_modalConfirmBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+            this.m_modalForceRow.SetVisible(false);
+            this.m_modalCancelBtn.SetText("CANCEL");
+            this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
+            this.m_modalOverlay.SetVisible(true);
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+        }
+    }
+
+    protected cb func OnWeaponsToggleClicked(widget: wref<inkWidget>) {
+        this.m_snapshotIncludeWeapons = !this.m_snapshotIncludeWeapons;
+        if this.m_snapshotIncludeWeapons {
+            this.m_modalWeaponsToggle.SetText("[X] INCLUDE WEAPONS & GADGETS");
+            this.m_modalWeaponsToggle.SetTextColor(this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+        } else {
+            this.m_modalWeaponsToggle.SetText("[  ] INCLUDE WEAPONS & GADGETS");
+            this.m_modalWeaponsToggle.SetTextColor(n"MainColors.Grey");
+        }
+    }
+
+    protected cb func OnQuickhacksToggleClicked(widget: wref<inkWidget>) {
+        this.m_snapshotIncludeQuickhacks = !this.m_snapshotIncludeQuickhacks;
+        if this.m_snapshotIncludeQuickhacks {
+            this.m_modalQuickhacksToggle.SetText("[X] INCLUDE QUICKHACKS");
+            this.m_modalQuickhacksToggle.SetTextColor(this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+        } else {
+            this.m_modalQuickhacksToggle.SetText("[  ] INCLUDE QUICKHACKS");
+            this.m_modalQuickhacksToggle.SetTextColor(n"MainColors.Grey");
+        }
+    }
+
+    // Called by PresetListItemController when player clicks "RENAME" on a preset card
+    public func OnPresetRenameRequested(index: Int32, currentName: String, isGlobal: Bool) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        this.m_modalMode = 2;
+        this.m_modalTargetIndex = index;
+        this.m_modalTargetIsGlobal = isGlobal;
+        this.m_modalTitle.SetText("RENAME PRESET");
+        this.m_modalTitle.BindProperty(n"tintColor", isGlobal ? n"MainColors.Yellow" : n"MainColors.Blue");
+        this.m_modalMessage.SetText("Enter a new name for preset: " + currentName);
+        this.m_modalInput.SetText(currentName);
+        this.m_modalInputContainer.SetVisible(true);
+        this.m_modalTogglesRow.SetVisible(false);
+        this.m_modalConfirmBtn.SetText("SAVE NAME");
+        this.m_modalConfirmBtn.SetTextColor(isGlobal ? n"MainColors.Yellow" : n"MainColors.Blue");
+        this.m_modalForceRow.SetVisible(false);
+        this.m_modalCancelBtn.SetText("CANCEL");
+        this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
+        this.m_modalOverlay.SetVisible(true);
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+        }
+    }
+
+    // Called when player clicks "EXPORT" on a local preset card
+    public func OnPresetExportRequested(index: Int32) {
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if IsDefined(system) {
+            if !system.IsCETAvailable() {
+                this.ShowStatus("CET required to export to Global!", 2);
+                if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+                return;
+            }
+            if !system.CanAddGlobalPreset() {
+                this.ShowStatus("GLOBAL PRESET LIMIT REACHED (50 max)!", 2);
+                if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+                return;
+            }
+            if system.ExportPresetToGlobal(index) {
+                this.ShowStatus("PRESET EXPORTED TO GLOBAL LOADOUTS", 0);
+                if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_select"); }
+                this.UpdateOverview();
+            }
+        }
+    }
+
+    // Called when player clicks "COPY TO SAVE" on a global preset card
+    public func OnPresetCopyRequested(index: Int32) {
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if IsDefined(system) {
+            if !system.CanAddPreset() {
+                this.ShowStatus("LOCAL PRESET LIMIT REACHED (20 max)!", 2);
+                if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+                return;
+            }
+            if system.CopyGlobalPresetToLocal(index) {
+                this.ShowStatus("PRESET COPIED TO THIS SAVE", 0);
+                if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_select"); }
+                this.UpdateOverview();
+            }
+        }
+    }
+
+    // Triggered when "CLEAR ALL" button is clicked (Left Column)
+    protected cb func OnClearAllClicked(widget: wref<inkWidget>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        this.m_modalMode = 5;
+        let targetLabel: String = this.m_isGlobalView ? "ALL GLOBAL PRESETS" : "ALL LOCAL PRESETS";
+        this.m_modalTitle.SetText("CLEAR ALL PRESETS?");
+        this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
+        this.m_modalMessage.SetText("Are you sure you want to delete " + targetLabel + "?\n\nAll saved loadouts in this view will be permanently removed.");
+        this.m_modalInputContainer.SetVisible(false);
+        this.m_modalTogglesRow.SetVisible(false);
+        this.m_modalConfirmBtn.SetText("CLEAR ALL");
+        this.m_modalConfirmBtn.SetTextColor(n"MainColors.Red");
+        this.m_modalForceRow.SetVisible(false);
+        this.m_modalCancelBtn.SetText("CANCEL");
+        this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
+        this.m_modalOverlay.SetVisible(true);
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+        }
+    }
+
+    // Called by PresetListItemController when player clicks "LOAD" on a preset
+    public func OnPresetLoadRequested(preset: ref<BuildPreset>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if !IsDefined(preset) || !IsDefined(player) {
+            return;
+        }
+
+        // Run Pre-Load Audit to check point deficits, capacity, and owned cyberware
+        let audit: ref<BuildPresetAudit> = BuildPresetManager.AuditPreset(player, preset);
+        this.m_modalTargetAudit = audit;
+
+        this.m_modalMode = 3;
+        this.m_modalTargetPreset = preset;
+        this.m_modalTitle.SetText("LOAD PRESET: " + preset.GetPresetName());
+        this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Blue");
+
+        let msg: String = "PRE-LOAD AUDIT REPORT:\n";
+        msg += "• Attributes: Required " + ToString(audit.requiredAttr) + " pts | Available " + ToString(audit.availableAttr) + " pts";
+        if audit.missingAttr > 0 {
+            msg += " [MISSING: " + ToString(audit.missingAttr) + "]\n";
+        } else {
+            msg += " [MET]\n";
+        }
+
+        msg += "• Primary Perks: Required " + ToString(audit.requiredPerks) + " pts | Available " + ToString(audit.availablePerks) + " pts";
+        if audit.missingPerks > 0 {
+            msg += " [MISSING: " + ToString(audit.missingPerks) + "]\n";
+        } else {
+            msg += " [MET]\n";
+        }
+
+        if audit.requiredRelic > 0 {
+            msg += "• Relic: Required " + ToString(audit.requiredRelic) + " pts | Available " + ToString(audit.availableRelic) + " pts";
+            if audit.isRelicTreeLocked {
+                msg += " [TREE LOCKED]\n";
+            } else if audit.missingRelic > 0 {
+                msg += " [MISSING: " + ToString(audit.missingRelic) + "]\n";
+            } else {
+                msg += " [MET]\n";
+            }
+        }
+
+        if audit.requiredCapacity > 0 {
+            msg += "• CW Capacity: Needed " + ToString(audit.requiredCapacity) + " | Ceiling " + ToString(audit.effectiveCeiling);
+            if audit.hasEdgerunner {
+                msg += " (+50 Edgerunner)";
+            }
+            if audit.missingCapacity > 0 {
+                msg += " [DEFICIT: +" + ToString(audit.missingCapacity) + " needed]\n";
+            } else {
+                msg += " [MET]\n";
+            }
+        }
+
+        msg += "• Cyberware Items: " + ToString(audit.ownedCyberware) + "/" + ToString(audit.totalCyberware) + " owned in inventory";
+        if audit.missingCyberwareCount > 0 {
+            msg += " [" + ToString(audit.missingCyberwareCount) + " MISSING]\n";
+            msg += "  Missing: ";
+            let showLimit: Int32 = (audit.missingCyberwareCount > 3) ? 3 : audit.missingCyberwareCount;
+            let k: Int32 = 0;
+            while k < showLimit {
+                if k > 0 { msg += ", "; }
+                msg += audit.missingCyberwareNames[k];
+                k += 1;
+            }
+            if audit.missingCyberwareCount > 3 {
+                msg += " (+" + ToString(audit.missingCyberwareCount - 3) + " more)";
+            }
+            msg += "\n";
+        } else {
+            msg += " [MET]\n";
+        }
+
+        if audit.hasQuickhacks {
+            msg += "• Cyberdeck Quickhacks: " + ToString(audit.totalQuickhacks) + " programs in preset";
+            if !audit.isDeckEquipped {
+                msg += " [SKIPPED - No Cyberdeck equipped]\n";
+            } else if audit.missingQuickhacksCount > 0 {
+                msg += " [" + ToString(audit.readyQuickhacks + audit.fallbackQuickhacks) + "/" + ToString(audit.totalQuickhacks) + " ready, " + ToString(audit.missingQuickhacksCount) + " MISSING]\n";
+                msg += "  Missing: ";
+                let qhLimit: Int32 = (audit.missingQuickhacksCount > 3) ? 3 : audit.missingQuickhacksCount;
+                let qIdx: Int32 = 0;
+                while qIdx < qhLimit {
+                    if qIdx > 0 { msg += ", "; }
+                    msg += audit.missingQuickhacksNames[qIdx];
+                    qIdx += 1;
+                }
+                if audit.missingQuickhacksCount > 3 {
+                    msg += " (+" + ToString(audit.missingQuickhacksCount - 3) + " more)";
+                }
+                msg += " -> Unowned slots will remain untouched\n";
+            } else if audit.fallbackQuickhacks > 0 {
+                msg += " [MET - " + ToString(audit.fallbackQuickhacks) + " fallback tier used]\n";
+            } else {
+                msg += " [MET - All exact tiers owned]\n";
+            }
+        }
+
+        if audit.hasWeapons {
+            msg += "• Weapons & Arsenal: " + ToString(audit.ownedWeapons) + "/" + ToString(audit.totalWeapons) + " ready in backpack";
+            if audit.missingWeaponsCount > 0 {
+                msg += " [" + ToString(audit.missingWeaponsCount) + " MISSING]\n";
+                msg += "  Missing: ";
+                let wLimit: Int32 = (audit.missingWeaponsCount > 3) ? 3 : audit.missingWeaponsCount;
+                let wIdx: Int32 = 0;
+                while wIdx < wLimit {
+                    if wIdx > 0 { msg += ", "; }
+                    msg += audit.missingWeaponsNames[wIdx];
+                    wIdx += 1;
+                }
+                if audit.missingWeaponsCount > 3 {
+                    msg += " (+" + ToString(audit.missingWeaponsCount - 3) + " more)";
+                }
+                msg += " -> Current weapons will be kept\n";
+            } else {
+                msg += " [MET]\n";
+            }
+        }
+
+        if audit.hasExpandedSlots {
+            if audit.missingSlotsCount > 0 {
+                msg += "• Slot Availability: " + ToString(audit.missingSlotsCount) + " modded slot(s) missing in current session.\n";
+                msg += "  (Extra items will be skipped safely on vanilla slots).\n";
+            } else {
+                msg += "• Slot Availability: " + ToString(preset.GetExpandedSlotCount()) + " modded slot(s) active [MET]\n";
+            }
+        }
+
+        msg += "\nSelect load method: STANDARD LOAD uses only your current points & inventory.";
+
+        this.m_modalMessage.SetText(msg);
+        this.m_modalInputContainer.SetVisible(false);
+        this.m_modalTogglesRow.SetVisible(false);
+
+        this.m_modalConfirmBtn.SetText("STANDARD LOAD");
+        this.m_modalConfirmBtn.SetTextColor(n"MainColors.Blue");
+
+        this.m_modalForceBtn.SetText("FORCE LOAD (AUTO-GRANT)");
+        this.m_modalForceBtn.SetTextColor(n"MainColors.Red");
+        this.m_modalForceRow.SetVisible(true);
+
+        this.m_modalCancelBtn.SetText("CANCEL");
+        this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
+
+        this.m_modalOverlay.SetVisible(true);
+        GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+    }
+
+    // Called by PresetListItemController when player clicks "DELETE" on a preset
+    public func OnPresetDeleteRequested(index: Int32) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+        if !IsDefined(system) {
+            return;
+        }
+
+        let nameStr: String = "this preset";
+        if this.m_isGlobalView {
+            let gList: array<ref<BuildPreset>> = system.GetGlobalPresets();
+            if index >= 0 && index < ArraySize(gList) {
+                nameStr = gList[index].GetPresetName();
+            }
+        } else {
+            let lList: array<ref<BuildPreset>> = system.GetPresets();
+            if index >= 0 && index < ArraySize(lList) {
+                nameStr = lList[index].GetPresetName();
+            }
+        }
+
+        this.m_modalMode = 4;
+        this.m_modalTargetIndex = index;
+        this.m_modalTitle.SetText("DELETE PRESET?");
+        this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
+        this.m_modalMessage.SetText("Are you sure you want to permanently delete preset '" + nameStr + "'?\n\nThis action cannot be undone.");
+        this.m_modalInputContainer.SetVisible(false);
+        this.m_modalTogglesRow.SetVisible(false);
+        this.m_modalConfirmBtn.SetText("DELETE");
+        this.m_modalConfirmBtn.SetTextColor(n"MainColors.Red");
+        this.m_modalForceRow.SetVisible(false);
+        this.m_modalCancelBtn.SetText("CANCEL");
+        this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
+        this.m_modalOverlay.SetVisible(true);
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+        }
+    }
+
+    // Callback when user confirms in the modal popup
+    protected cb func OnModalConfirmClicked(widget: wref<inkWidget>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+
+        this.m_modalOverlay.SetVisible(false);
+
+        switch this.m_modalMode {
+            case 1: // Snapshot
+                let chosenName: String = this.m_modalInput.GetText();
+                chosenName = StrReplace(chosenName, "|", "-");
+                chosenName = StrReplace(chosenName, ",", " ");
+                chosenName = StrReplace(chosenName, ":", "-");
+                if StrLen(chosenName) == 0 {
+                    let nextIndex: Int32 = this.m_isGlobalView ? (system.GetGlobalCount() + 1) : (system.GetCount() + 1);
+                    chosenName = (this.m_isGlobalView ? "Global #" : "Build #") + ToString(nextIndex);
+                }
+                this.ExecuteSnapshot(chosenName);
+                break;
+
+            case 2: // Rename
+                let newName: String = this.m_modalInput.GetText();
+                newName = StrReplace(newName, "|", "-");
+                newName = StrReplace(newName, ",", " ");
+                newName = StrReplace(newName, ":", "-");
+                if StrLen(newName) > 0 && IsDefined(system) {
+                    if this.m_modalTargetIsGlobal {
+                        system.RenameGlobalPreset(this.m_modalTargetIndex, newName);
+                        this.ShowStatus("GLOBAL PRESET RENAMED: " + newName, 0);
+                    } else {
+                        system.RenamePreset(this.m_modalTargetIndex, newName);
+                        this.ShowStatus("LOCAL PRESET RENAMED: " + newName, 0);
+                    }
+                    if IsDefined(player) {
+                        GameObject.PlaySoundEvent(player, n"ui_menu_item_craft");
+                    }
+                    this.RefreshList();
+                }
+                break;
+
+            case 3: // Standard Load
+                if IsDefined(this.m_modalTargetPreset) {
+                    this.ExecuteLoad(this.m_modalTargetPreset, false);
+                }
+                break;
+
+            case 4: // Delete
+                this.ExecuteDelete(this.m_modalTargetIndex);
+                break;
+
+            case 5: // ClearAll
+                this.ExecuteClearAll();
+                break;
+
+            case 6: // Confirmed Force Load
+                if IsDefined(this.m_modalTargetPreset) {
+                    this.ExecuteLoad(this.m_modalTargetPreset, true);
+                }
+                break;
+        }
+
+        this.m_modalMode = 0;
+    }
+
+    // Callback when user clicks "FORCE LOAD (MODIFIES SAVE)" in the modal popup
+    protected cb func OnModalForceClicked(widget: wref<inkWidget>) {
+        if this.m_modalMode == 3 {
+            this.ShowForceLoadWarning();
+        }
+    }
+
+    // Transitions the modal in-place into the Force Load Warning / Confirmation screen
+    private func ShowForceLoadWarning() {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        this.m_modalMode = 6;
+        this.m_modalTitle.SetText("[ FORCE LOAD: AUTO-GRANT REQUIREMENTS ]");
+        this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
+
+        let warnMsg: String = "Force Load equips this entire build by automatically granting what your character is missing:\n\n";
+        warnMsg += "• Points Deficit: Adds any missing Attribute, Perk, and Capacity points to your character.\n";
+        warnMsg += "• Gear Deficit: Spawns unowned Cyberware, Weapons, and Quickhacks directly into your backpack.\n";
+        warnMsg += "• Safe & Permanent: Your save is completely safe. These added points and items simply become part of your character.\n\n";
+        warnMsg += "(If you only want to use your existing points and gear, choose Standard Load instead).";
+
+        this.m_modalMessage.SetText(warnMsg);
+        this.m_modalInputContainer.SetVisible(false);
+        this.m_modalTogglesRow.SetVisible(false);
+        this.m_modalForceRow.SetVisible(false);
+
+        this.m_modalConfirmBtn.SetText("AUTO-GRANT & FORCE LOAD");
+        this.m_modalConfirmBtn.SetTextColor(n"MainColors.Red");
+
+        this.m_modalCancelBtn.SetText("BACK TO AUDIT");
+        this.m_modalCancelBtn.SetTextColor(n"MainColors.Blue");
+
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+        }
+    }
+
+    public func IsModalOpen() -> Bool {
+        return IsDefined(this.m_modalOverlay) && this.m_modalOverlay.IsVisible();
+    }
+
+    public func HideModal() -> Void {
+        if IsDefined(this.m_modalOverlay) {
+            this.m_modalOverlay.SetVisible(false);
+        }
+        this.m_modalTargetAudit = null;
+        this.m_modalMode = 0;
+    }
+
+    public func SetBackgroundVisible(visible: Bool) -> Void {
+        if IsDefined(this.m_pageBg) {
+            this.m_pageBg.SetVisible(visible);
+        }
+    }
+
+    // Callback when user cancels or closes the modal popup
+    protected cb func OnModalCancelClicked(widget: wref<inkWidget>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+
+        if this.m_modalMode == 6 {
+            // Player clicked "BACK TO AUDIT": return to the audit report view
+            if IsDefined(this.m_modalTargetPreset) {
+                this.OnPresetLoadRequested(this.m_modalTargetPreset);
+                return;
+            }
+        }
+
+        this.m_modalOverlay.SetVisible(false);
+        this.m_modalTargetAudit = null;
+        this.m_modalMode = 0;
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_close");
+        }
+    }
+
+    // Executes the actual snapshot creation
+    private func ExecuteSnapshot(presetName: String) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+
+        if !IsDefined(player) || !IsDefined(system) {
+            return;
+        }
+
+        let snapshot: ref<BuildPreset> = BuildPresetManager.TakeSnapshot(player, presetName, this.m_snapshotIncludeWeapons, this.m_snapshotIncludeQuickhacks);
+        if IsDefined(snapshot) {
+            let added: Bool = false;
+            if this.m_isGlobalView {
+                added = system.AddGlobalPreset(snapshot);
+                if added {
+                    this.ShowStatus("SNAPSHOT SAVED TO GLOBAL: " + presetName, 0);
+                } else {
+                    this.ShowStatus("FAILED: GLOBAL PRESET LIMIT REACHED (50 max)", 2);
+                    GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                    return;
+                }
+            } else {
+                added = system.AddPreset(snapshot);
+                if added {
+                    this.ShowStatus("SNAPSHOT SAVED TO THIS SAVE: " + presetName, 0);
+                } else {
+                    this.ShowStatus("FAILED: LOCAL PRESET LIMIT REACHED (20 max)", 2);
+                    GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                    return;
+                }
+            }
+
+            player.SetWarningMessage("Build '" + presetName + "' saved!", SimpleMessageType.Neutral);
+            GameObject.PlaySoundEvent(player, n"ui_perk_buy");
+
+            this.UpdateOverview();
+            this.RefreshList();
+        } else {
+            this.ShowStatus("FAILED TO SNAPSHOT CURRENT BUILD", 2);
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+        }
+    }
+
+    // Executes loading of a preset (Standard or Force Load)
+    private func ExecuteLoad(preset: ref<BuildPreset>, forceLoad: Bool) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if IsDefined(player) && IsDefined(preset) {
+            let res: Int32 = BuildPresetManager.LoadPreset(player, preset, forceLoad, this.m_modalTargetAudit);
+            this.m_modalTargetAudit = null;
+            if res == 1 {
+                this.m_activeVSnapshot = null;
+                if forceLoad {
+                    this.ShowStatus("FORCE LOADED: " + preset.GetPresetName() + " (points & items auto-granted)!", 0);
+                } else {
+                    this.ShowStatus("LOADED: " + preset.GetPresetName() + " applied successfully!", 0);
+                }
+            } else if res == 2 {
+                this.m_activeVSnapshot = null;
+                this.ShowStatus("LOADED: " + preset.GetPresetName() + " (missing cyberware skipped)", 1);
+            } else if res == -1 {
+                this.ShowStatus("LOAD FAILED: Insufficient Attribute Points (use Force Load)", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+            } else if res == -2 {
+                this.ShowStatus("LOAD FAILED: Insufficient Perk Points (use Force Load)", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+            } else if res == -3 {
+                this.ShowStatus("LOAD FAILED: Insufficient Relic Points (use Force Load)", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+            } else {
+                this.ShowStatus("LOAD FAILED: Validation error", 2);
+                GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+            }
+            this.UpdateOverview();
+        }
+    }
+
+    // Executes deletion of a preset
+    private func ExecuteDelete(index: Int32) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+
+        if IsDefined(system) {
+            if this.m_isGlobalView {
+                system.DeleteGlobalPreset(index);
+                this.ShowStatus("GLOBAL PRESET DELETED", 1);
+            } else {
+                system.DeletePreset(index);
+                this.ShowStatus("LOCAL PRESET DELETED", 1);
+            }
+            this.RefreshList();
+        }
+
+        if IsDefined(player) {
+            player.SetWarningMessage("Preset deleted.", SimpleMessageType.Neutral);
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_disassemble");
+        }
+    }
+
+    // Executes clear all presets
+    private func ExecuteClearAll() {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+
+        if IsDefined(system) {
+            if this.m_isGlobalView {
+                system.ClearGlobalPresets();
+                this.ShowStatus("ALL GLOBAL PRESETS CLEARED", 1);
+            } else {
+                system.ClearAll();
+                this.ShowStatus("ALL LOCAL PRESETS CLEARED", 1);
+            }
+            this.RefreshList();
+        }
+
+        if IsDefined(player) {
+            player.SetWarningMessage("All build presets cleared.", SimpleMessageType.Neutral);
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_disassemble");
+        }
+    }
+
+    public static func Create() -> ref<BuildManagerPageController> {
+        let self: ref<BuildManagerPageController> = new BuildManagerPageController();
+        self.CreateInstance();
+        return self;
+    }
+}
