@@ -37,6 +37,62 @@ public class BuildPresetSystem extends ScriptableSystem {
         return ArraySize(this.m_globalPresets) < BuildPresetSystem.GetMaxGlobalPresets();
     }
 
+    private func Trim(str: String) -> String {
+        let s: String = str;
+        while StrLen(s) > 0 && (Equals(StrLeft(s, 1), " ") || Equals(StrLeft(s, 1), "\t")) {
+            s = StrRight(s, StrLen(s) - 1);
+        }
+        while StrLen(s) > 0 && (Equals(StrRight(s, 1), " ") || Equals(StrRight(s, 1), "\t")) {
+            s = StrLeft(s, StrLen(s) - 1);
+        }
+        return s;
+    }
+
+    // Checks if a preset name already exists within the specified scope (case-insensitive check)
+    public func HasPresetWithName(name: String, isGlobal: Bool) -> Bool {
+        return this.HasPresetWithName(name, isGlobal, -1);
+    }
+
+    public func HasPresetWithName(name: String, isGlobal: Bool, excludeIndex: Int32) -> Bool {
+        let presets: array<ref<BuildPreset>> = isGlobal ? this.m_globalPresets : this.m_presets;
+        let targetLower: String = StrLower(this.Trim(name));
+        let i: Int32 = 0;
+        while i < ArraySize(presets) {
+            if excludeIndex < 0 || i != excludeIndex {
+                if Equals(StrLower(this.Trim(presets[i].GetPresetName())), targetLower) {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        return false;
+    }
+
+    // Generates a collision-free unique name using auto-incrementing suffixes: "Name (1)", "Name (2)", etc.
+    public func GetUniquePresetName(baseName: String, isGlobal: Bool) -> String {
+        return this.GetUniquePresetName(baseName, isGlobal, -1);
+    }
+
+    public func GetUniquePresetName(baseName: String, isGlobal: Bool, excludeIndex: Int32) -> String {
+        let cleanName: String = this.Trim(baseName);
+        if StrLen(cleanName) == 0 {
+            cleanName = "Build";
+        }
+        if !this.HasPresetWithName(cleanName, isGlobal, excludeIndex) {
+            return cleanName;
+        }
+
+        // Auto-disambiguate with numbering
+        // shortcut: capped at 100 collision retries, upgrade to hash or timestamp suffix if users exceed 100 duplicates
+        let counter: Int32 = 1;
+        let candidate: String = cleanName + " (" + ToString(counter) + ")";
+        while this.HasPresetWithName(candidate, isGlobal, excludeIndex) && counter < 100 {
+            counter += 1;
+            candidate = cleanName + " (" + ToString(counter) + ")";
+        }
+        return candidate;
+    }
+
     // ------------------------------------------------------------------------
     // LOCAL PRESETS (This Character Save)
     // ------------------------------------------------------------------------
@@ -60,6 +116,9 @@ public class BuildPresetSystem extends ScriptableSystem {
 
     public func RenamePreset(index: Int32, newName: String) -> Bool {
         if index >= 0 && index < ArraySize(this.m_presets) {
+            if this.HasPresetWithName(newName, false, index) {
+                return false;
+            }
             this.m_presets[index].SetPresetName(newName);
             return true;
         }
@@ -111,6 +170,9 @@ public class BuildPresetSystem extends ScriptableSystem {
 
     public func RenameGlobalPreset(index: Int32, newName: String) -> Bool {
         if index >= 0 && index < ArraySize(this.m_globalPresets) {
+            if this.HasPresetWithName(newName, true, index) {
+                return false;
+            }
             this.m_globalPresets[index].SetPresetName(newName);
             this.OnGlobalPresetsChanged();
             return true;
@@ -130,6 +192,8 @@ public class BuildPresetSystem extends ScriptableSystem {
         }
         if index >= 0 && index < ArraySize(this.m_presets) {
             let copy: ref<BuildPreset> = this.m_presets[index].Clone();
+            let uniqueName: String = this.GetUniquePresetName(copy.GetPresetName(), true);
+            copy.SetPresetName(uniqueName);
             ArrayPush(this.m_globalPresets, copy);
             this.OnGlobalPresetsChanged();
             return true;
@@ -144,6 +208,8 @@ public class BuildPresetSystem extends ScriptableSystem {
         }
         if index >= 0 && index < ArraySize(this.m_globalPresets) {
             let copy: ref<BuildPreset> = this.m_globalPresets[index].Clone();
+            let uniqueName: String = this.GetUniquePresetName(copy.GetPresetName(), false);
+            copy.SetPresetName(uniqueName);
             ArrayPush(this.m_presets, copy);
             return true;
         }

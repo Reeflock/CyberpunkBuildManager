@@ -1500,6 +1500,13 @@ public class BuildManagerPageController extends inkCustomController {
                 newName = StrReplace(newName, ",", " ");
                 newName = StrReplace(newName, ":", "-");
                 if StrLen(newName) > 0 && IsDefined(system) {
+                    if system.HasPresetWithName(newName, this.m_modalTargetIsGlobal, this.m_modalTargetIndex) {
+                        this.ShowStatus("FAILED: A PRESET NAMED '" + newName + "' ALREADY EXISTS!", 2);
+                        if IsDefined(player) {
+                            GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                        }
+                        break;
+                    }
                     if this.m_modalTargetIsGlobal {
                         system.RenameGlobalPreset(this.m_modalTargetIndex, newName);
                         this.ShowStatus("GLOBAL PRESET RENAMED: " + newName, 0);
@@ -1621,13 +1628,20 @@ public class BuildManagerPageController extends inkCustomController {
             return;
         }
 
-        let snapshot: ref<BuildPreset> = BuildPresetManager.TakeSnapshot(player, presetName, this.m_snapshotIncludeWeapons, this.m_snapshotIncludeQuickhacks);
+        let isDuplicate: Bool = system.HasPresetWithName(presetName, this.m_isGlobalView);
+        let finalName: String = isDuplicate ? system.GetUniquePresetName(presetName, this.m_isGlobalView) : presetName;
+
+        let snapshot: ref<BuildPreset> = BuildPresetManager.TakeSnapshot(player, finalName, this.m_snapshotIncludeWeapons, this.m_snapshotIncludeQuickhacks);
         if IsDefined(snapshot) {
             let added: Bool = false;
             if this.m_isGlobalView {
                 added = system.AddGlobalPreset(snapshot);
                 if added {
-                    this.ShowStatus("SNAPSHOT SAVED TO GLOBAL: " + presetName, 0);
+                    if isDuplicate {
+                        this.ShowStatus("SNAPSHOT SAVED AS '" + finalName + "' TO AVOID DUPLICATES", 1);
+                    } else {
+                        this.ShowStatus("SNAPSHOT SAVED TO GLOBAL: " + finalName, 0);
+                    }
                 } else {
                     this.ShowStatus("FAILED: GLOBAL PRESET LIMIT REACHED (50 max)", 2);
                     GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
@@ -1636,7 +1650,11 @@ public class BuildManagerPageController extends inkCustomController {
             } else {
                 added = system.AddPreset(snapshot);
                 if added {
-                    this.ShowStatus("SNAPSHOT SAVED TO THIS SAVE: " + presetName, 0);
+                    if isDuplicate {
+                        this.ShowStatus("SNAPSHOT SAVED AS '" + finalName + "' TO AVOID DUPLICATES", 1);
+                    } else {
+                        this.ShowStatus("SNAPSHOT SAVED TO THIS SAVE: " + finalName, 0);
+                    }
                 } else {
                     this.ShowStatus("FAILED: LOCAL PRESET LIMIT REACHED (20 max)", 2);
                     GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
@@ -1644,7 +1662,7 @@ public class BuildManagerPageController extends inkCustomController {
                 }
             }
 
-            player.SetWarningMessage("Build '" + presetName + "' saved!", SimpleMessageType.Neutral);
+            player.SetWarningMessage("Build '" + finalName + "' saved!", SimpleMessageType.Neutral);
             GameObject.PlaySoundEvent(player, n"ui_perk_buy");
 
             this.UpdateOverview();
