@@ -27,6 +27,7 @@ public class PresetListItemController extends inkCustomController {
     private let m_isSelected: Bool;
     private let m_loadBtn: ref<CompactButton>;
     private let m_renameBtn: ref<CompactButton>;
+    private let m_codeBtn: ref<CompactButton>;
     private let m_actionBtn: ref<CompactButton>;
     private let m_deleteBtn: ref<CompactButton>;
 
@@ -185,6 +186,20 @@ public class PresetListItemController extends inkCustomController {
         renameBtn.Reparent(btnPanel);
         this.m_renameBtn = renameBtn;
 
+        // CODE Button (Share / Copy Build Code)
+        let codeBtn: ref<CompactButton> = CompactButton.Create();
+        codeBtn.SetName(n"CodeBtn");
+        codeBtn.SetText("CODE");
+        codeBtn.SetWidth(140.0);
+        codeBtn.SetHeight(68.0);
+        codeBtn.SetFontSize(26);
+        codeBtn.SetTextColor(n"MainColors.Blue");
+        codeBtn.ToggleAnimations(true);
+        codeBtn.ToggleSounds(true);
+        codeBtn.RegisterToCallback(n"OnBtnClick", this, n"OnCodeClicked");
+        codeBtn.Reparent(btnPanel);
+        this.m_codeBtn = codeBtn;
+
         // Action Button (EXPORT for Local, COPY TO SAVE for Global)
         let actionBtn: ref<CompactButton> = CompactButton.Create();
         actionBtn.SetName(n"ActionBtn");
@@ -227,6 +242,7 @@ public class PresetListItemController extends inkCustomController {
             this.m_actionBtn.SetTextColor(n"MainColors.Yellow");
             this.m_loadBtn.SetTextColor(n"MainColors.Yellow");
             this.m_renameBtn.SetTextColor(n"MainColors.Yellow");
+            this.m_codeBtn.SetTextColor(n"MainColors.Yellow");
             if IsDefined(this.m_border) {
                 this.m_border.BindProperty(n"tintColor", n"MainColors.Yellow");
             }
@@ -235,6 +251,7 @@ public class PresetListItemController extends inkCustomController {
             this.m_actionBtn.SetTextColor(n"MainColors.Blue");
             this.m_loadBtn.SetTextColor(n"MainColors.Blue");
             this.m_renameBtn.SetTextColor(n"MainColors.White");
+            this.m_codeBtn.SetTextColor(n"MainColors.Blue");
             if IsDefined(this.m_border) {
                 this.m_border.BindProperty(n"tintColor", n"MainColors.Blue");
             }
@@ -331,6 +348,12 @@ public class PresetListItemController extends inkCustomController {
     protected cb func OnRenameClicked(widget: wref<inkWidget>) {
         if IsDefined(this.m_parent) && IsDefined(this.m_preset) {
             this.m_parent.OnPresetRenameRequested(this.m_index, this.m_preset.GetPresetName(), this.m_isGlobal);
+        }
+    }
+
+    protected cb func OnCodeClicked(widget: wref<inkWidget>) {
+        if IsDefined(this.m_parent) && IsDefined(this.m_preset) {
+            this.m_parent.OnPresetCopyCodeRequested(this.m_preset);
         }
     }
 

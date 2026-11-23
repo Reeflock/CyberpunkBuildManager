@@ -1,0 +1,168 @@
+// ============================================================================
+// Cyberpunk Build Manager - Test Suite for CBM2 Build Code System
+// Language: Redscript (.reds)
+// Path: r6\scripts\CyberpunkBuildManager\Core\BuildCodeTests.reds
+// ============================================================================
+
+module CyberpunkBuildManager.Core
+
+public class BuildCodeTestSuite {
+
+    // Runs all unit test cases and returns true if 100% of tests pass
+    public static func RunAllTests() -> Bool {
+        let allPassed: Bool = true;
+
+        if !BuildCodeTestSuite.TestValidRoundtrip() { allPassed = false; }
+        if !BuildCodeTestSuite.TestFlippedCharacter() { allPassed = false; }
+        if !BuildCodeTestSuite.TestTruncatedCode() { allPassed = false; }
+        if !BuildCodeTestSuite.TestForgivingPaste() { allPassed = false; }
+        if !BuildCodeTestSuite.TestWrongPrefix() { allPassed = false; }
+        if !BuildCodeTestSuite.TestEmptyString() { allPassed = false; }
+
+        return allPassed;
+    }
+
+    private static func CreateMockPreset() -> ref<BuildPreset> {
+        let preset: ref<BuildPreset> = new BuildPreset();
+        preset.SetPresetName("TestBuild");
+        preset.SetTimestamp("Day 10");
+        preset.body = 20;
+        preset.reflexes = 20;
+        preset.technicalAbility = 20;
+        preset.intelligence = 15;
+        preset.cool = 3;
+        preset.cyberwareCapacity = 280;
+        preset.maxCyberwareCapacity = 320;
+
+        let p1: SNewPerk;
+        p1.type = gamedataNewPerkType.Tech_Master_Perk_3; // Edgerunner
+        p1.currLevel = 1;
+        ArrayPush(preset.perks, p1);
+
+        let p2: SNewPerk;
+        p2.type = gamedataNewPerkType.Reflexes_Master_Perk_3; // Tailwind
+        p2.currLevel = 1;
+        ArrayPush(preset.perks, p2);
+
+        let cw: ref<PresetCyberwareItem> = new PresetCyberwareItem();
+        cw.area = gamedataEquipmentArea.SystemReplacementCW;
+        cw.slotIndex = 0;
+        cw.itemID = ItemID.FromTDBID(t"Items.MilitechSandevistanApogee");
+        ArrayPush(preset.cyberware, cw);
+
+        return preset;
+    }
+
+    // Case 1: Valid export and import roundtrip
+    private static func TestValidRoundtrip() -> Bool {
+        let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let packed: String = preset.ExportToBuildCode();
+
+        if StrLen(packed) < 20 {
+            return false;
+        }
+
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(packed);
+        if !result.IsSuccess() {
+            return false;
+        }
+
+        let candidate: ref<BuildPreset> = result.candidatePreset;
+        if candidate.body != 20 || candidate.cool != 3 || candidate.cyberwareCapacity != 280 {
+            return false;
+        }
+
+        if !Equals(candidate.GetPresetName(), "TestBuild") {
+            return false;
+        }
+
+        return true;
+    }
+
+    // Case 2: Catches single character flip/mutation via CRC-32
+    private static func TestFlippedCharacter() -> Bool {
+        let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let packed: String = preset.ExportToBuildCode();
+
+        // Mutate a character inside the Base64 section
+        let mid: Int32 = StrLen(packed) / 2;
+        let origChar: String = StrMid(packed, mid, 1);
+        let flippedChar: String = Equals(origChar, "A") ? "B" : "A";
+        let corrupted: String = StrMid(packed, 0, mid) + flippedChar + StrMid(packed, mid + 1, StrLen(packed) - mid - 1);
+
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(corrupted);
+        if result.IsSuccess() {
+            return false; // Must NOT succeed!
+        }
+
+        if result.errorCode != 5 && result.errorCode != 4 {
+            return false; // Must be Checksum Mismatch (5) or Truncated (4)
+        }
+
+        return true;
+    }
+
+    // Case 3: Catches truncated/incomplete string
+    private static func TestTruncatedCode() -> Bool {
+        let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let packed: String = preset.ExportToBuildCode();
+
+        // Slice off the last 12 characters (drops CRC)
+        let truncated: String = StrMid(packed, 0, StrLen(packed) - 12);
+
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(truncated);
+        if result.IsSuccess() {
+            return false; // Must NOT succeed!
+        }
+
+        return true;
+    }
+
+    // Case 4: Forgiving paste (backticks, quotes, newlines, and surrounding spaces)
+    private static func TestForgivingPaste() -> Bool {
+        let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let packed: String = preset.ExportToBuildCode();
+
+        // Wrap in Discord-style markdown: ` ` `\n<code\n` ` `
+        let wrapped: String = "  \n`" + packed + "` \r\n";
+
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(wrapped);
+        if !result.IsSuccess() {
+            return false;
+        }
+
+        return true;
+    }
+
+    // Case 5: Wrong prefix / garbage text
+    private static func TestWrongPrefix() -> Bool {
+        let garbage: String = "https://www.nexusmods.com/cyberpunk2077/mods/12345";
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(garbage);
+
+        if result.IsSuccess() {
+            return false;
+        }
+
+        if result.errorCode != 3 {
+            return false; // Must be ERR_BAD_HEADER
+        }
+
+        return true;
+    }
+
+    // Case 6: Empty or whitespace string
+    private static func TestEmptyString() -> Bool {
+        let empty: String = "    \n\t  \r  ";
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(empty);
+
+        if result.IsSuccess() {
+            return false;
+        }
+
+        if result.errorCode != 2 {
+            return false; // Must be ERR_EMPTY_STRING
+        }
+
+        return true;
+    }
+}

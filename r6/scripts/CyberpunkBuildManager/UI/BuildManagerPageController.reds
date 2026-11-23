@@ -14,6 +14,7 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_listContainer: wref<inkVerticalPanel>;
     private let m_emptyStateText: wref<inkText>;
     private let m_snapshotBtn: ref<SimpleButton>;
+    private let m_importBtn: ref<SimpleButton>;
     private let m_clearAllBtn: ref<SimpleButton>;
     private let m_thisSaveTabBtn: ref<CompactButton>;
     private let m_globalTabBtn: ref<CompactButton>;
@@ -37,6 +38,7 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_modalTargetPreset: ref<BuildPreset>;
     private let m_modalTargetIsGlobal: Bool;
     private let m_modalTargetAudit: ref<BuildPresetAudit>;
+    private let m_importedCandidate: ref<BuildPreset>;
     private let m_activeVSnapshot: ref<BuildPreset>;
     private let m_snapshotIncludeWeapons: Bool;
     private let m_snapshotIncludeQuickhacks: Bool;
@@ -131,6 +133,17 @@ public class BuildManagerPageController extends inkCustomController {
         snapshotBtn.RegisterToCallback(n"OnBtnClick", this, n"OnSnapshotClicked");
         snapshotBtn.Reparent(actionsPanel);
         this.m_snapshotBtn = snapshotBtn;
+
+        // Button: "IMPORT FROM CLIPBOARD"
+        let importBtn: ref<SimpleButton> = SimpleButton.Create();
+        importBtn.SetName(n"ImportBtn");
+        importBtn.SetText("IMPORT FROM CLIPBOARD");
+        importBtn.SetWidth(550.0);
+        importBtn.ToggleAnimations(true);
+        importBtn.ToggleSounds(true);
+        importBtn.RegisterToCallback(n"OnBtnClick", this, n"OnImportClicked");
+        importBtn.Reparent(actionsPanel);
+        this.m_importBtn = importBtn;
 
         // Button: "CLEAR ALL PRESETS"
         let clearAllBtn: ref<SimpleButton> = SimpleButton.Create();
@@ -813,6 +826,19 @@ public class BuildManagerPageController extends inkCustomController {
             loadBtn.ToggleSounds(true);
             loadBtn.RegisterToCallback(n"OnBtnClick", this, n"OnInspectorLoadClicked");
             loadBtn.Reparent(this.m_inspectorContent);
+
+            this.AddInspectorSpacer(10.0);
+            let copyCodeBtn: ref<CompactButton> = CompactButton.Create();
+            copyCodeBtn.SetName(n"InspectorCopyCodeBtn");
+            copyCodeBtn.SetText("COPY BUILD CODE");
+            copyCodeBtn.SetWidth(460.0);
+            copyCodeBtn.SetHeight(58.0);
+            copyCodeBtn.SetFontSize(24);
+            copyCodeBtn.SetTextColor(n"MainColors.Blue");
+            copyCodeBtn.ToggleAnimations(true);
+            copyCodeBtn.ToggleSounds(true);
+            copyCodeBtn.RegisterToCallback(n"OnBtnClick", this, n"OnInspectorCopyCodeClicked");
+            copyCodeBtn.Reparent(this.m_inspectorContent);
         }
     }
 
@@ -1266,6 +1292,98 @@ public class BuildManagerPageController extends inkCustomController {
         }
     }
 
+    // Triggered when "IMPORT FROM CLIPBOARD" button is clicked (Left Column)
+    protected cb func OnImportClicked(widget: wref<inkWidget>) {
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+
+        if !IsDefined(system) { return; }
+
+        if this.m_isGlobalView && !system.IsCETAvailable() {
+            this.ShowStatus("CET required for Global Presets!", 2);
+            if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+            return;
+        }
+
+        if this.m_isGlobalView && !system.CanAddGlobalPreset() {
+            this.ShowStatus("GLOBAL PRESET LIMIT REACHED (50 max)!", 2);
+            if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+            return;
+        }
+
+        if !this.m_isGlobalView && !system.CanAddPreset() {
+            this.ShowStatus("LOCAL PRESET LIMIT REACHED (20 max)!", 2);
+            if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+            return;
+        }
+
+        let clipboard: String = GameInstance.GetInkSystem().GetClipboardText();
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(clipboard);
+
+        if !result.IsSuccess() {
+            this.ShowStatus(result.errorMessage, 2);
+            if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_error"); }
+            return;
+        }
+
+        // Candidate validated! Show preview and confirmation modal
+        let candidate: ref<BuildPreset> = result.candidatePreset;
+        this.m_importedCandidate = candidate;
+        this.m_modalMode = 7;
+
+        this.m_modalTitle.SetText("IMPORT BUILD CODE");
+        this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Blue");
+
+        let msg: String = "Build Name: " + candidate.GetPresetName() + "\n";
+        msg += "Attributes: BODY " + ToString(candidate.body) + " • REF " + ToString(candidate.reflexes) + " • TECH " + ToString(candidate.technicalAbility) + " • INT " + ToString(candidate.intelligence) + " • COOL " + ToString(candidate.cool) + "\n";
+        msg += "Perks: " + ToString(candidate.GetTotalRequiredPerkPoints()) + " pts";
+        if candidate.GetTotalRequiredRelicPoints() > 0 {
+            msg += " • Relic: " + ToString(candidate.GetTotalRequiredRelicPoints()) + " pts";
+        }
+        msg += " • Cyberware: " + ToString(ArraySize(candidate.cyberware)) + " items\n";
+
+        if result.HasMissingItems() {
+            msg += "\n[NOTICE] " + ToString(result.missingItemsCount) + " items not installed in game depot (mod/DLC required). Missing items will be safely skipped.\n";
+        }
+
+        let targetDest: String = this.m_isGlobalView ? "Global Library (Cross-Save)" : "This Save File";
+        msg += "\nSave imported build to " + targetDest + "?";
+
+        this.m_modalMessage.SetText(msg);
+        this.m_modalInputContainer.SetVisible(false);
+        this.m_modalTogglesRow.SetVisible(false);
+        this.m_modalForceRow.SetVisible(false);
+
+        this.m_modalConfirmBtn.SetText("IMPORT & SAVE");
+        this.m_modalConfirmBtn.SetTextColor(n"MainColors.Blue");
+        this.m_modalCancelBtn.SetText("CANCEL");
+        this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
+
+        this.m_modalOverlay.SetVisible(true);
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+        }
+    }
+
+    // Called by PresetListItemController when player clicks "CODE" on a preset card
+    public func OnPresetCopyCodeRequested(preset: ref<BuildPreset>) {
+        if !IsDefined(preset) { return; }
+        let code: String = preset.ExportToBuildCode();
+        GameInstance.GetInkSystem().SetClipboardText(code);
+        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        if IsDefined(player) {
+            GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
+        }
+        this.ShowStatus("BUILD CODE COPIED TO CLIPBOARD ('" + preset.GetPresetName() + "')", 0);
+    }
+
+    // Called by Inspector Dock button when player clicks "COPY BUILD CODE"
+    protected cb func OnInspectorCopyCodeClicked(widget: wref<inkWidget>) {
+        if IsDefined(this.m_inspectedPreset) {
+            this.OnPresetCopyCodeRequested(this.m_inspectedPreset);
+        }
+    }
+
     // Triggered when "CLEAR ALL" button is clicked (Left Column)
     protected cb func OnClearAllClicked(widget: wref<inkWidget>) {
         let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
@@ -1545,6 +1663,29 @@ public class BuildManagerPageController extends inkCustomController {
                 this.m_modalOverlay.SetVisible(false);
                 if IsDefined(this.m_modalTargetPreset) {
                     this.ExecuteLoad(this.m_modalTargetPreset, true);
+                }
+                break;
+
+            case 7: // Confirmed Import from Clipboard
+                if IsDefined(this.m_importedCandidate) && IsDefined(system) {
+                    let added: Bool = false;
+                    if this.m_isGlobalView {
+                        added = system.AddGlobalPreset(this.m_importedCandidate);
+                    } else {
+                        added = system.AddPreset(this.m_importedCandidate);
+                    }
+                    if added {
+                        this.ShowStatus("BUILD IMPORTED: " + this.m_importedCandidate.GetPresetName(), 0);
+                        if IsDefined(player) {
+                            GameObject.PlaySoundEvent(player, n"ui_menu_item_craft");
+                        }
+                        this.RefreshList();
+                    } else {
+                        this.ShowStatus("PRESET STORAGE FULL - CANNOT IMPORT", 2);
+                        if IsDefined(player) {
+                            GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                        }
+                    }
                 }
                 break;
         }

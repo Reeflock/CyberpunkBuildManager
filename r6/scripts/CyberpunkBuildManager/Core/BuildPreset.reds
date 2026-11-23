@@ -549,4 +549,14 @@ public class BuildPreset extends IScriptable {
 
         return preset;
     }
+
+    // Exports this preset as a compact, shareable CBM2 build code
+    public func ExportToBuildCode() -> String {
+        return BuildCodeValidator.PackPreset(this);
+    }
+
+    // Decodes and validates a CBM2 build code into a BuildImportResult
+    public static func ImportFromBuildCode(code: String) -> ref<BuildImportResult> {
+        return BuildCodeValidator.ValidateAndParse(code);
+    }
 }
