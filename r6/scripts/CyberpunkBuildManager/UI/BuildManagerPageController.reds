@@ -1346,6 +1346,10 @@ public class BuildManagerPageController extends inkCustomController {
             msg += "\n[NOTICE] " + ToString(result.missingItemsCount) + " items not installed in game depot (mod/DLC required). Missing items will be safely skipped.\n";
         }
 
+        if system.HasPresetWithName(candidate.GetPresetName(), this.m_isGlobalView) {
+            msg += "\n[NOTICE] A preset named '" + candidate.GetPresetName() + "' already exists. It will be imported as '" + system.GetUniquePresetName(candidate.GetPresetName(), this.m_isGlobalView) + "'.\n";
+        }
+
         let targetDest: String = this.m_isGlobalView ? "Global Library (Cross-Save)" : "This Save File";
         msg += "\nSave imported build to " + targetDest + "?";
 
@@ -1667,7 +1671,11 @@ public class BuildManagerPageController extends inkCustomController {
                 break;
 
             case 7: // Confirmed Import from Clipboard
+                this.m_modalOverlay.SetVisible(false);
                 if IsDefined(this.m_importedCandidate) && IsDefined(system) {
+                    let uniqueName: String = system.GetUniquePresetName(this.m_importedCandidate.GetPresetName(), this.m_isGlobalView);
+                    this.m_importedCandidate.SetPresetName(uniqueName);
+
                     let added: Bool = false;
                     if this.m_isGlobalView {
                         added = system.AddGlobalPreset(this.m_importedCandidate);
@@ -1675,7 +1683,7 @@ public class BuildManagerPageController extends inkCustomController {
                         added = system.AddPreset(this.m_importedCandidate);
                     }
                     if added {
-                        this.ShowStatus("BUILD IMPORTED: " + this.m_importedCandidate.GetPresetName(), 0);
+                        this.ShowStatus("BUILD IMPORTED: " + uniqueName, 0);
                         if IsDefined(player) {
                             GameObject.PlaySoundEvent(player, n"ui_menu_item_craft");
                         }
