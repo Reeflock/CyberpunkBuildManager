@@ -5,6 +5,7 @@
 *.redscripts
 *.zip
 deploy.ps1
+.agents/
 .vscode/
 .idea/
 Thumbs.db
