@@ -31,8 +31,8 @@ public class BuildCodeTestSuite {
         preset.technicalAbility = 20;
         preset.intelligence = 15;
         preset.cool = 3;
-        preset.cyberwareCapacity = 280;
-        preset.maxCyberwareCapacity = 320;
+        preset.cyberwareCapacity = 750;
+        preset.maxCyberwareCapacity = 800;
 
         let p1: SNewPerk;
         p1.type = gamedataNewPerkType.Tech_Master_Perk_3; // Edgerunner
@@ -44,11 +44,23 @@ public class BuildCodeTestSuite {
         p2.currLevel = 1;
         ArrayPush(preset.perks, p2);
 
-        let cw: ref<PresetCyberwareItem> = new PresetCyberwareItem();
-        cw.area = gamedataEquipmentArea.SystemReplacementCW;
-        cw.slotIndex = 0;
-        cw.itemID = ItemID.FromTDBID(t"Items.MilitechSandevistanApogee");
-        ArrayPush(preset.cyberware, cw);
+        let cw1: ref<PresetCyberwareItem> = new PresetCyberwareItem();
+        cw1.area = gamedataEquipmentArea.SystemReplacementCW;
+        cw1.slotIndex = 0;
+        cw1.itemID = ItemID.FromTDBID(t"Items.MilitechSandevistanApogee");
+        ArrayPush(preset.cyberware, cw1);
+
+        let cw2: ref<PresetCyberwareItem> = new PresetCyberwareItem();
+        cw2.area = gamedataEquipmentArea.MusculoskeletalSystemCW;
+        cw2.slotIndex = 0;
+        cw2.itemID = ItemID.FromTDBID(t"Items.TitaniumPlatingLegendary");
+        ArrayPush(preset.cyberware, cw2);
+
+        let cw3: ref<PresetCyberwareItem> = new PresetCyberwareItem();
+        cw3.area = gamedataEquipmentArea.IntegumentarySystemCW;
+        cw3.slotIndex = 0;
+        cw3.itemID = ItemID.FromTDBID(t"Items.SubdermalArmorLegendary");
+        ArrayPush(preset.cyberware, cw3);
 
         return preset;
     }
@@ -68,11 +80,25 @@ public class BuildCodeTestSuite {
         }
 
         let candidate: ref<BuildPreset> = result.candidatePreset;
-        if candidate.body != 20 || candidate.cool != 3 || candidate.cyberwareCapacity != 280 {
+        if candidate.body != 20 || candidate.cool != 3 || candidate.cyberwareCapacity != 750 || candidate.maxCyberwareCapacity != 800 {
             return false;
         }
 
         if !Equals(candidate.GetPresetName(), "TestBuild") {
+            return false;
+        }
+
+        if ArraySize(candidate.cyberware) != 3 {
+            return false;
+        }
+
+        if !Equals(candidate.cyberware[0].area, gamedataEquipmentArea.SystemReplacementCW) {
+            return false;
+        }
+        if !Equals(candidate.cyberware[1].area, gamedataEquipmentArea.MusculoskeletalSystemCW) {
+            return false;
+        }
+        if !Equals(candidate.cyberware[2].area, gamedataEquipmentArea.IntegumentarySystemCW) {
             return false;
         }
 

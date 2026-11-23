@@ -100,7 +100,7 @@ public class BuildCodeValidator {
         let bytes: array<Int32>;
 
         // 1. Header (2 bytes)
-        ArrayPush(bytes, 2); // Version 2
+        ArrayPush(bytes, 3); // Version 3
         let flags: Int32 = 0;
         if preset.HasWeapons() { flags = flags | 1; }
         if preset.HasQuickhacks() { flags = flags | 2; }
@@ -159,13 +159,12 @@ public class BuildCodeValidator {
             ArrayPush(bytes, BuildCodeValidator.Clamp(rp.currLevel, 0, 3));
         }
 
-        // 8. Cyberware (Count + 9 bytes per item: 1 area/slot + 8 hash)
+        // 8. Cyberware (Count + 10 bytes per item: 1 area byte + 1 slot byte + 8 hash)
         let cwCount: Int32 = ArraySize(preset.cyberware);
         ArrayPush(bytes, cwCount);
         for cw in preset.cyberware {
-            let areaInt: Int32 = EnumInt(cw.area) & 15;
-            let slotInt: Int32 = cw.slotIndex & 15;
-            ArrayPush(bytes, (areaInt * 16) + slotInt);
+            ArrayPush(bytes, EnumInt(cw.area) & 255);
+            ArrayPush(bytes, cw.slotIndex & 255);
             let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
             BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(tdbid));
         }
@@ -202,11 +201,11 @@ public class BuildCodeValidator {
         // Encode binary buffer to Base64
         let b64: String = BuildCodeCodec.EncodeBase64(bytes);
 
-        // Format Wire String: CBM2:<LenHex>:<PayloadBase64>:<CRC32Hex>
+        // Format Wire String: CBM3:<LenHex>:<PayloadBase64>:<CRC32Hex>
         let lenHex: String = BuildCodeCodec.Uint32ToHexPadded(Cast<Uint32>(rawLen), 4);
         let crcHex: String = BuildCodeCodec.Uint32ToHexPadded(crc, 8);
 
-        return "CBM2:" + lenHex + ":" + b64 + ":" + crcHex;
+        return "CBM3:" + lenHex + ":" + b64 + ":" + crcHex;
     }
 
     // ------------------------------------------------------------------------
@@ -241,8 +240,14 @@ public class BuildCodeValidator {
 
         // Step 3: Header check
         let prefix: String = StrMid(clean, 0, 5);
-        if !Equals(prefix, "CBM2:") {
-            if Equals(StrMid(clean, 0, 4), "CBM3") || Equals(StrMid(clean, 0, 4), "CBM4") {
+        if !Equals(prefix, "CBM3:") {
+            if Equals(StrMid(clean, 0, 5), "CBM2:") {
+                result.success = false;
+                result.errorCode = 7; // ERR_UNSUPPORTED_VERSION
+                result.errorMessage = "Build code is from an older format version (CBM2). Please re-copy the code from the original build.";
+                return result;
+            }
+            if Equals(StrMid(clean, 0, 4), "CBM4") || Equals(StrMid(clean, 0, 4), "CBM5") {
                 result.success = false;
                 result.errorCode = 7; // ERR_UNSUPPORTED_VERSION
                 result.errorMessage = "Build code uses a newer format version. Please update Cyberpunk Build Manager.";
@@ -250,7 +255,7 @@ public class BuildCodeValidator {
             }
             result.success = false;
             result.errorCode = 3; // ERR_BAD_HEADER
-            result.errorMessage = "Not a recognized Cyberpunk Build Manager code (missing 'CBM2:' header).";
+            result.errorMessage = "Not a recognized Cyberpunk Build Manager code (missing 'CBM3:' header).";
             return result;
         }
 
@@ -293,10 +298,10 @@ public class BuildCodeValidator {
 
         // Version check
         let versionByte: Int32 = bytes[ptr]; ptr += 1;
-        if versionByte != 2 {
+        if versionByte != 3 {
             result.success = false;
             result.errorCode = 7;
-            result.errorMessage = "Unsupported payload version (" + ToString(versionByte) + ").";
+            result.errorMessage = "Unsupported payload version (" + ToString(versionByte) + "). Expected version 3.";
             return result;
         }
 
@@ -336,8 +341,8 @@ public class BuildCodeValidator {
         let usedCapLow: Int32 = bytes[ptr]; ptr += 1;
         let maxCapHigh: Int32 = bytes[ptr]; ptr += 1;
         let maxCapLow: Int32 = bytes[ptr]; ptr += 1;
-        candidate.cyberwareCapacity = BuildCodeValidator.Clamp((usedCapHigh * 256) + usedCapLow, 0, 600);
-        candidate.maxCyberwareCapacity = BuildCodeValidator.Clamp((maxCapHigh * 256) + maxCapLow, 0, 600);
+        candidate.cyberwareCapacity = BuildCodeValidator.Clamp((usedCapHigh * 256) + usedCapLow, 0, 65535);
+        candidate.maxCyberwareCapacity = BuildCodeValidator.Clamp((maxCapHigh * 256) + maxCapLow, 0, 65535);
 
         // Primary Perks
         if ptr >= actualLen {
@@ -390,10 +395,9 @@ public class BuildCodeValidator {
         if ptr < actualLen {
             let cwCount: Int32 = bytes[ptr]; ptr += 1;
             let cwIdx: Int32 = 0;
-            while cwIdx < cwCount && ptr + 9 <= actualLen {
-                let areaSlotByte: Int32 = bytes[ptr]; ptr += 1;
-                let areaInt: Int32 = (areaSlotByte / 16) & 15;
-                let slotInt: Int32 = areaSlotByte & 15;
+            while cwIdx < cwCount && ptr + 10 <= actualLen {
+                let areaInt: Int32 = bytes[ptr]; ptr += 1;
+                let slotInt: Int32 = bytes[ptr]; ptr += 1;
                 let hashNum: Uint64 = BuildCodeValidator.ReadUint64Bytes(bytes, ptr); ptr += 8;
 
                 let tdbid: TweakDBID = TDBID.FromNumber(hashNum);
