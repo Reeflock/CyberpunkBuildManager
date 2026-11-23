@@ -252,12 +252,28 @@ public class BuildPresetManager {
         return slots;
     }
 
+    // Returns total slot capacity for an equipment area, decoupled from asynchronous perk lock updates
+    public static func GetMaxSlotsForArea(eqData: ref<EquipmentSystemPlayerData>, area: gamedataEquipmentArea) -> Int32 {
+        if !IsDefined(eqData) {
+            return 0;
+        }
+        let slotCount: Int32 = eqData.GetNumberOfSlots(area, false);
+        let areaRecord: ref<EquipmentArea_Record> = eqData.GetEquipAreaRecordByType(area);
+        if IsDefined(areaRecord) {
+            let tdbCount: Int32 = areaRecord.GetEquipSlotsCount();
+            if tdbCount > slotCount {
+                slotCount = tdbCount;
+            }
+        }
+        return slotCount;
+    }
+
     // Finds the equipped Cyberdeck across any slot in SystemReplacementCW (essential for CyberwareEx multi-OS compatibility)
     public static func GetEquippedCyberdeck(eqData: ref<EquipmentSystemPlayerData>, ts: ref<TransactionSystem>, player: ref<PlayerPuppet>) -> ItemID {
         if !IsDefined(eqData) || !IsDefined(ts) || !IsDefined(player) {
             return ItemID.None();
         }
-        let slotCount: Int32 = eqData.GetNumberOfSlots(gamedataEquipmentArea.SystemReplacementCW, false);
+        let slotCount: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, gamedataEquipmentArea.SystemReplacementCW);
         let s: Int32 = 0;
         while s < slotCount {
             let item: ItemID = eqData.GetItemInEquipSlot(gamedataEquipmentArea.SystemReplacementCW, s);
@@ -407,7 +423,7 @@ public class BuildPresetManager {
         // 3. Snapshot Cyberware across all 10 areas
         let cwAreas: array<gamedataEquipmentArea> = BuildPresetManager.GetCyberwareAreas();
         for area in cwAreas {
-            let slotCount: Int32 = eqData.GetNumberOfSlots(area, true);
+            let slotCount: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, area);
             let s: Int32 = 0;
             while s < slotCount {
                 let equippedItem: ItemID = eqData.GetItemInEquipSlot(area, s);
@@ -753,7 +769,7 @@ public class BuildPresetManager {
         audit.missingSlotsCount = 0;
         if audit.hasExpandedSlots {
             for cw in preset.cyberware {
-                let maxCurrentSlots: Int32 = eqData.GetNumberOfSlots(cw.area, true);
+                let maxCurrentSlots: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, cw.area);
                 if cw.slotIndex >= maxCurrentSlots {
                     audit.missingSlotsCount += 1;
                 }
@@ -1041,7 +1057,7 @@ public class BuildPresetManager {
         ts.GetItemList(player, invItems);
         let cwAreas: array<gamedataEquipmentArea> = BuildPresetManager.GetCyberwareAreas();
         for area in cwAreas {
-            let slotCount: Int32 = eqData.GetNumberOfSlots(area, true);
+            let slotCount: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, area);
             let s: Int32 = 0;
             while s < slotCount {
                 let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
@@ -1088,7 +1104,10 @@ public class BuildPresetManager {
                         // Direct slot write fallback to guarantee slot assignment
                         if !eqData.IsEquipped(realTargetID) && !eqData.IsSideUpgradeEquipped(realTargetID) {
                             let areaIdx: Int32 = eqData.GetEquipAreaIndex(area);
-                            if areaIdx >= 0 && s < ArraySize(eqData.m_equipment.equipAreas[areaIdx].equipSlots) {
+                            if areaIdx >= 0 {
+                                if s >= ArraySize(eqData.m_equipment.equipAreas[areaIdx].equipSlots) {
+                                    ArrayResize(eqData.m_equipment.equipAreas[areaIdx].equipSlots, s + 1);
+                                }
                                 eqData.m_equipment.equipAreas[areaIdx].equipSlots[s].itemID = realTargetID;
                             }
                         }
