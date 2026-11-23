@@ -60,9 +60,20 @@ Clicking on any preset card in the list highlights it in gold and dynamically up
 ### 7. Safe & Polished Native UI
 * **Confirmation Popups**: Immersive dark modal dialogs prevent accidental overrides on **LOAD**, **DELETE**, and **CLEAR ALL**.
 * **In-Game Renaming**: Dedicated **RENAME** button on every preset card with live keyboard input via Codeware's `HubTextInput`.
-* **Ergonomic Layout**: Scaled preset group tabs and color-coded buttons (`LOAD`, `RENAME`, `EXPORT` / `COPY TO SAVE`, `DELETE`).
+* **Ergonomic Layout**: Scaled preset group tabs and color-coded buttons (`LOAD`, `RENAME`, `CODE`, `EXPORT` / `COPY TO SAVE`, `DELETE`).
 * **Universal Hub Menu & Ripperdoc Integration**: Accessible seamlessly from the main pause Hub Menu (<kbd>I</kbd>) anywhere in Night City and Dogtown, and directly from the menu carousel at every Ripperdoc clinic chair.
 * **Controller & Keyboard Support**: Full gamepad navigation (<kbd>LB</kbd> / <kbd>RB</kbd>, <kbd>ESC</kbd>, <kbd>B</kbd>, <kbd>Enter</kbd>).
+
+### 8. Compact Clipboard Build Sharing (`CBM3`)
+Share complete builds effortlessly across Discord, Reddit, and forums with zero file transfers:
+* **1-Click Export**: Click `[ CODE ]` on any preset card or `[ COPY BUILD CODE ]` in the Inspector Dock to generate and copy a compact, Discord-safe alphanumeric string (`CBM3:...`) to your clipboard.
+* **1-Click Import**: Click `[ IMPORT FROM CLIPBOARD ]` in the navigation column to read shared codes from clipboard with automatic input sanitization.
+* **Atomic 7-Gate Validator**: Recomputes IEEE 802.3 CRC-32 checksums, checks length prefixes, and verifies data integrity before touching memory.
+* **Interactive Preview Modal**: Shows an itemized summary of incoming attributes, perk totals, and chrome count, warning you if any mod or DLC items are not present in your game depot.
+
+### 9. Preset Name Deduplication & Collision Prevention
+* **In-Modal Rename Rejection**: Renaming a preset to a name already present in the active scope is rejected in-place with an error sound and red modal header, keeping typed input intact for quick editing.
+* **Automatic Disambiguation**: Creating snapshots, importing build codes, or copying presets between Local and Global libraries automatically appends sequential numbering (`"Name (1)"`, `"Name (2)"`) to prevent accidental duplicate cards.
 
 ---
 
@@ -81,11 +92,14 @@ CyberpunkBuildManager/
 │   └── scripts/
 │       └── CyberpunkBuildManager/
 │           ├── Core/
+│           │   ├── BuildCodeCodec.reds             # URL-safe Base64 and bitwise CRC-32 codec engine
+│           │   ├── BuildCodeTests.reds             # Automated in-engine codec verification test suite
+│           │   ├── BuildCodeValidator.reds         # 7-gate atomic validator & CBM3 binary wire serializer
 │           │   ├── BuildPreset.reds                # Data models, audit structures, serialization
 │           │   ├── BuildPresetInspector.reds       # Tree tallies, keystone perks, and inspector formatting
 │           │   └── BuildPresetManager.reds         # Snapshot, Audit, The Adder, and Injection engine
 │           ├── Storage/
-│           │   └── BuildPresetStorage.reds         # ScriptableSystem local & global preset store
+│           │   └── BuildPresetStorage.reds         # ScriptableSystem local & global store, deduplication engine
 │           └── UI/
 │               ├── BuildManagerPageController.reds # Inspector dock, mini-tabs, page controller & modals
 │               ├── CompactButton.reds              # Scaled, color-coded button component
