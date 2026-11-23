@@ -1479,10 +1479,9 @@ public class BuildManagerPageController extends inkCustomController {
         let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
-        this.m_modalOverlay.SetVisible(false);
-
         switch this.m_modalMode {
             case 1: // Snapshot
+                this.m_modalOverlay.SetVisible(false);
                 let chosenName: String = this.m_modalInput.GetText();
                 chosenName = StrReplace(chosenName, "|", "-");
                 chosenName = StrReplace(chosenName, ",", " ");
@@ -1501,12 +1500,14 @@ public class BuildManagerPageController extends inkCustomController {
                 newName = StrReplace(newName, ":", "-");
                 if StrLen(newName) > 0 && IsDefined(system) {
                     if system.HasPresetWithName(newName, this.m_modalTargetIsGlobal, this.m_modalTargetIndex) {
-                        this.ShowStatus("FAILED: A PRESET NAMED '" + newName + "' ALREADY EXISTS!", 2);
+                        this.m_modalTitle.SetText("RENAME FAILED: NAME ALREADY EXISTS");
+                        this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
                         if IsDefined(player) {
                             GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
                         }
-                        break;
+                        return;
                     }
+                    this.m_modalOverlay.SetVisible(false);
                     if this.m_modalTargetIsGlobal {
                         system.RenameGlobalPreset(this.m_modalTargetIndex, newName);
                         this.ShowStatus("GLOBAL PRESET RENAMED: " + newName, 0);
@@ -1518,24 +1519,30 @@ public class BuildManagerPageController extends inkCustomController {
                         GameObject.PlaySoundEvent(player, n"ui_menu_item_craft");
                     }
                     this.RefreshList();
+                } else {
+                    this.m_modalOverlay.SetVisible(false);
                 }
                 break;
 
             case 3: // Standard Load
+                this.m_modalOverlay.SetVisible(false);
                 if IsDefined(this.m_modalTargetPreset) {
                     this.ExecuteLoad(this.m_modalTargetPreset, false);
                 }
                 break;
 
             case 4: // Delete
+                this.m_modalOverlay.SetVisible(false);
                 this.ExecuteDelete(this.m_modalTargetIndex);
                 break;
 
             case 5: // ClearAll
+                this.m_modalOverlay.SetVisible(false);
                 this.ExecuteClearAll();
                 break;
 
             case 6: // Confirmed Force Load
+                this.m_modalOverlay.SetVisible(false);
                 if IsDefined(this.m_modalTargetPreset) {
                     this.ExecuteLoad(this.m_modalTargetPreset, true);
                 }
