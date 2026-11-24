@@ -48,81 +48,63 @@ protected cb func OnInitialize() -> Void {
 }
 
 // ----------------------------------------------------------------------------
-// 4. Tab Bar Setup: Replace SetupMenuTabs to Build Clean 5-Tab Radio Group
+// 4. Tab Bar Setup: Non-destructive wrap of SetupMenuTabs to inject BUILDS tab
 // ----------------------------------------------------------------------------
-@replaceMethod(VendorHubMenuGameController)
+@wrapMethod(VendorHubMenuGameController)
 private func SetupMenuTabs(tutorialFinished: Bool) -> Void {
+    wrappedMethod(tutorialFinished);
+
+    if !this.m_isRipperdoc || !IsDefined(this.m_vendorUserData) {
+        this.m_buildsTabIndex = -1;
+        return;
+    }
+
+    let cyberwareTutorial: Bool = (this.m_VendorDataManager.GetVendorID() == t"Vendors.wat_lch_ripperdoc_01") && (this.m_questSystem.GetFact(n"q001_ripperdoc_done") == 0);
+    cyberwareTutorial = cyberwareTutorial || ((((this.m_questSystem.GetFact(n"mq048_active") > 0) && (this.m_questSystem.GetFact(n"mq048_done") == 0)) || (this.m_questSystem.GetFact(n"ep1_standalone") > 0)) && (this.m_questSystem.GetFact(n"ep1_ripperdoc_tutorial_seen") == 0));
+    cyberwareTutorial = cyberwareTutorial && !tutorialFinished;
+
+    if cyberwareTutorial {
+        this.m_buildsTabIndex = -1;
+        return;
+    }
+
     let labels: array<String>;
     let icons: array<String>;
-    let cyberwareTutorial: Bool;
-    let psmBlackboard: ref<IBlackboard>;
-    let isCraftingAvailable: Bool = true;
+    let psmBlackboard: ref<IBlackboard> = this.m_player.GetPlayerStateMachineBlackboard();
+    let isCraftingAvailable: Bool = (psmBlackboard.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Combat) != EnumInt(gamePSMCombat.InCombat)) && !StatusEffectSystem.ObjectHasStatusEffectWithTag(this.m_player, n"NoCrafting");
 
-    psmBlackboard = this.m_player.GetPlayerStateMachineBlackboard();
-    isCraftingAvailable = (psmBlackboard.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Combat) != EnumInt(gamePSMCombat.InCombat)) && !StatusEffectSystem.ObjectHasStatusEffectWithTag(this.m_player, n"NoCrafting");
-    inkWidgetRef.SetVisible(this.m_tabRootContainer, false);
+    ArrayPush(labels, "UI-PanelNames-TRADE");
+    ArrayPush(icons, "ico_cyberware");
 
-    if IsDefined(this.m_vendorUserData) && this.m_isRipperdoc {
-        cyberwareTutorial = (this.m_VendorDataManager.GetVendorID() == t"Vendors.wat_lch_ripperdoc_01") && (this.m_questSystem.GetFact(n"q001_ripperdoc_done") == 0);
-        cyberwareTutorial = cyberwareTutorial || ((((this.m_questSystem.GetFact(n"mq048_active") > 0) && (this.m_questSystem.GetFact(n"mq048_done") == 0)) || (this.m_questSystem.GetFact(n"ep1_standalone") > 0)) && (this.m_questSystem.GetFact(n"ep1_ripperdoc_tutorial_seen") == 0));
-        cyberwareTutorial = cyberwareTutorial && !tutorialFinished;
-        this.m_tabRoot = inkWidgetRef.GetController(this.m_tabRootRef) as TabRadioGroup;
+    ArrayPush(labels, "UI-PanelNames-CYBERWARE");
+    ArrayPush(icons, "ico_cyberware");
 
-        if !cyberwareTutorial {
-            // Tab 0: TRADE
-            ArrayPush(labels, "UI-PanelNames-TRADE");
-            ArrayPush(icons, "ico_cyberware");
+    ArrayPush(labels, "UI-PanelNames-CHARACTER");
+    ArrayPush(icons, "ico_cyberware");
 
-            // Tab 1: CYBERWARE
-            ArrayPush(labels, "UI-PanelNames-CYBERWARE");
-            ArrayPush(icons, "ico_cyberware");
-
-            // Tab 2: CHARACTER
-            ArrayPush(labels, "UI-PanelNames-CHARACTER");
-            ArrayPush(icons, "ico_cyberware");
-
-            // Tab 3: CRAFTING (if available)
-            if isCraftingAvailable {
-                ArrayPush(labels, "Gameplay-RPG-Skills-CraftingName");
-                ArrayPush(icons, "ico_cyberware");
-            }
-
-            // Tab BUILDS
-            this.m_buildsTabIndex = ArraySize(labels);
-            ArrayPush(labels, "BUILDS");
-            ArrayPush(icons, "ico_skills");
-
-            let totalTabs: Int32 = ArraySize(labels);
-            this.m_tabRoot.SetData(totalTabs, null, labels, icons);
-            inkWidgetRef.SetVisible(this.m_tabRootContainer, true);
-            this.m_tabRoot.RegisterToCallback(n"OnValueChanged", this, n"OnValueChanged");
-            this.m_activeMenu = 1;
-            this.m_tabRoot.Toggle(1);
-            this.OnValueChanged(this.m_tabRoot, 1);
-        } else {
-            this.m_buildsTabIndex = -1;
-            ArrayPush(labels, "UI-PanelNames-CYBERWARE");
-            ArrayPush(icons, "ico_cyberware");
-            this.m_tabRoot.SetData(1, null, labels, icons);
-            inkWidgetRef.SetVisible(this.m_tabRootContainer, true);
-            this.m_tabRoot.RegisterToCallback(n"OnValueChanged", this, n"OnValueChanged");
-            this.m_activeMenu = 1;
-            this.m_tabRoot.Toggle(1);
-            this.OnValueChanged(this.m_tabRoot, 1);
-        }
-    } else if IsDefined(this.m_vendorUserData) && this.m_isGlamdoc {
-        this.OnValueChanged(this.m_tabRoot, 4);
-    } else {
-        this.m_activeMenu = 0;
-        this.m_vendorUserData.menu = "TRADE";
-        this.m_menuEventDispatcher.SpawnEvent(n"OnSwitchToVendor", this.m_vendorUserData);
+    if isCraftingAvailable {
+        ArrayPush(labels, "Gameplay-RPG-Skills-CraftingName");
+        ArrayPush(icons, "ico_cyberware");
     }
+
+    this.m_buildsTabIndex = ArraySize(labels);
+    ArrayPush(labels, "BUILDS");
+    ArrayPush(icons, "ico_skills");
+
+    let totalTabs: Int32 = ArraySize(labels);
+    this.m_tabRoot.SetData(totalTabs, null, labels, icons);
+    inkWidgetRef.SetVisible(this.m_tabRootContainer, true);
+
+    this.m_activeMenu = 1;
+    this.m_tabRoot.Toggle(1);
+    this.OnValueChanged(this.m_tabRoot, 1);
 }
 
 // ----------------------------------------------------------------------------
-// 5. Tab Selection Router: Replace OnValueChanged to prevent Glamdoc hijacking
+// 5. Tab Selection Router: Non-destructive wrap of OnValueChanged
+// Intercepts BUILDS tab early to prevent Glamdoc switch hijacking
 // ----------------------------------------------------------------------------
-@replaceMethod(VendorHubMenuGameController)
+@wrapMethod(VendorHubMenuGameController)
 protected cb func OnValueChanged(controller: wref<inkRadioGroupController>, selectedIndex: Int32) -> Void {
     inkWidgetRef.SetVisible(this.m_playerWeight, true);
     if this.m_isChangedManually {
@@ -156,90 +138,31 @@ protected cb func OnValueChanged(controller: wref<inkRadioGroupController>, sele
     }
 
     // Hide BUILDS page when switching to standard vendor tabs
-    if IsDefined(this.m_buildManagerPage) {
+    if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
         this.m_buildManagerPage.GetRootWidget().SetVisible(false);
     }
 
-    switch selectedIndex {
-        case 0:
-            this.m_vendorUserData.menu = "TRADE";
-            this.m_menuEventDispatcher.SpawnEvent(n"OnSwitchToVendor", this.m_vendorUserData);
-            break;
-        case 1:
-            this.m_vendorUserData.menu = "CYBERWARE";
-            inkWidgetRef.SetVisible(this.m_playerWeight, false);
-            this.m_menuEventDispatcher.SpawnEvent(n"OnSwitchToRipperDoc", this.m_vendorUserData);
-            break;
-        case 2:
-            this.m_vendorUserData.menu = "CHARACTER";
-            this.m_menuEventDispatcher.SpawnEvent(n"OnSwitchToCharacter", this.m_vendorUserData);
-            break;
-        case 3:
-            this.m_vendorUserData.menu = "CRAFTING";
-            this.m_menuEventDispatcher.SpawnEvent(n"OnSwitchToCrafting", this.m_vendorUserData);
-            break;
-        case 4:
-            // ONLY spawn Glamdoc if the vendor is actually a Glamdoc appearance vendor!
-            if this.m_isGlamdoc {
-                this.m_vendorUserData.menu = "GLAMDOC";
-                inkWidgetRef.SetVisible(this.m_playerWeight, false);
-                this.m_menuEventDispatcher.SpawnEvent(n"OnSwitchToGlamdoc", this.m_vendorUserData);
-            }
-            break;
-    };
-
-    this.m_activeMenu = selectedIndex;
-    if selectedIndex == 0 {
-        this.NotifyActivePanel(HubVendorMenuItems.Trade);
-    } else if selectedIndex == 1 {
-        this.NotifyActivePanel(HubVendorMenuItems.Cyberware);
-    }
-    this.ForceResetCursorType();
+    wrappedMethod(controller, selectedIndex);
 }
 
 // ----------------------------------------------------------------------------
-// 6. Input Router: Support Full 5-Tab Bumper Cycling and Safe Back Navigation
+// 6. Input Router: Non-destructive wrap of OnButtonRelease
+// Supports dynamic bumper cycling and safe Back navigation
 // ----------------------------------------------------------------------------
-@replaceMethod(VendorHubMenuGameController)
+@wrapMethod(VendorHubMenuGameController)
 protected cb func OnButtonRelease(evt: ref<inkPointerEvent>) -> Bool {
     if evt.IsHandled() {
         return false;
     }
 
-    let maxTabs: Int32 = (this.m_isRipperdoc && this.m_buildsTabIndex > 0) ? this.m_buildsTabIndex : 3;
+    // Back / Cancel Navigation (Esc / B Button) inside BUILDS tab
+    if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
+        if evt.IsAction(n"back") {
+            if StatusEffectSystem.ObjectHasStatusEffectWithTag(this.GetPlayerControlledObject(), n"LockInHubMenu") {
+                return false;
+            }
 
-    // Bumper Left (Prior Menu)
-    if evt.IsAction(n"prior_menu") {
-        this.PlayRumble(RumbleStrength.SuperLight, RumbleType.Pulse, RumblePosition.Left);
-        this.m_activeMenu -= 1;
-        if this.m_activeMenu < 0 {
-            this.m_activeMenu = maxTabs;
-        }
-        this.m_tabRoot.Toggle(this.m_activeMenu);
-        evt.Handle();
-        return true;
-    }
-
-    // Bumper Right (Next Menu)
-    if evt.IsAction(n"next_menu") {
-        this.PlayRumble(RumbleStrength.SuperLight, RumbleType.Pulse, RumblePosition.Right);
-        this.m_activeMenu += 1;
-        if this.m_activeMenu > maxTabs {
-            this.m_activeMenu = 0;
-        }
-        this.m_tabRoot.Toggle(this.m_activeMenu);
-        evt.Handle();
-        return true;
-    }
-
-    // Back / Cancel Navigation (Esc / B Button)
-    if evt.IsAction(n"back") {
-        if StatusEffectSystem.ObjectHasStatusEffectWithTag(this.GetPlayerControlledObject(), n"LockInHubMenu") {
-            return false;
-        }
-
-        // If inside BUILDS tab:
-        if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
+            // If inside BUILDS tab:
             if this.m_buildManagerPage.IsModalOpen() {
                 this.m_buildManagerPage.HideModal();
             } else {
@@ -248,15 +171,36 @@ protected cb func OnButtonRelease(evt: ref<inkPointerEvent>) -> Bool {
             evt.Handle();
             return true;
         }
-
-        if Equals(this.m_vendorUserData.menu, "CHARACTER") || Equals(this.m_vendorUserData.menu, "GLAMDOC") {
-            return false;
-        }
-
-        this.CloseVendor();
-        evt.Handle();
-        return true;
     }
 
-    return false;
+    // Dynamic Bumper Navigation for Ripperdoc
+    if this.m_isRipperdoc && this.m_buildsTabIndex > 0 {
+        let maxTabs: Int32 = this.m_buildsTabIndex;
+
+        // Bumper Left (Prior Menu)
+        if evt.IsAction(n"prior_menu") {
+            this.PlayRumble(RumbleStrength.SuperLight, RumbleType.Pulse, RumblePosition.Left);
+            this.m_activeMenu -= 1;
+            if this.m_activeMenu < 0 {
+                this.m_activeMenu = maxTabs;
+            }
+            this.m_tabRoot.Toggle(this.m_activeMenu);
+            evt.Handle();
+            return true;
+        }
+
+        // Bumper Right (Next Menu)
+        if evt.IsAction(n"next_menu") {
+            this.PlayRumble(RumbleStrength.SuperLight, RumbleType.Pulse, RumblePosition.Right);
+            this.m_activeMenu += 1;
+            if this.m_activeMenu > maxTabs {
+                this.m_activeMenu = 0;
+            }
+            this.m_tabRoot.Toggle(this.m_activeMenu);
+            evt.Handle();
+            return true;
+        }
+    }
+
+    return wrappedMethod(evt);
 }
