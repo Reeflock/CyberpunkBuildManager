@@ -115,6 +115,7 @@ CyberpunkBuildManager/
 
 ## Changelog
 
+* **v1.1.3** *(2026-11-25)*: Hardened Standard Load cyberware capacity gates, exact-tier Force Load spawning, atomic CET `presets.json` write validation, quickslots audit tallies, whitespace-only name rejection, CBM3 input/packing bounds, lazy Vendor Hub initialization, Relic perk point math, and removed 13 dead methods.
 * **v1.1.2** *(2026-11-25)*: Added vertical preset list scrolling, 2-pass cyberware swap (unequip pass before perk selling, empty-area unequip, and `SystemReplacementCW`-first ordering for Chrome Compressor capacity), and decoupled quickslot force-load + unarmed weapon resolution.
 * **v1.1.1** *(2026-11-24)*: Refactored Ripperdoc clinic hooks (`VendorHubIntegration.reds`) from `@replaceMethod` to composable `@wrapMethod` for full third-party vendor mod compatibility.
 * **v1.1.0** *(2026-11-23)*: Added Compact Clipboard Build Sharing (`CBM3`), preset name deduplication/collision prevention, and Cyberware-EX extra slot synchronization fixes.
