@@ -140,58 +140,75 @@ public class BuildCodeValidator {
         ArrayPush(bytes, maxCap % 256);
 
         // 6. Primary Perks (Count + 3 bytes per perk)
-        let perkCount: Int32 = ArraySize(preset.perks);
+        let perkCount: Int32 = BuildCodeValidator.Clamp(ArraySize(preset.perks), 0, 255);
         ArrayPush(bytes, perkCount);
-        for p in preset.perks {
+        let pIdx: Int32 = 0;
+        while pIdx < perkCount {
+            let p: SNewPerk = preset.perks[pIdx];
             let pTypeInt: Int32 = EnumInt(p.type);
             ArrayPush(bytes, pTypeInt / 256);
             ArrayPush(bytes, pTypeInt % 256);
             ArrayPush(bytes, BuildCodeValidator.Clamp(p.currLevel, 0, 3));
+            pIdx += 1;
         }
 
         // 7. Relic Perks (Count + 3 bytes per perk)
-        let relicCount: Int32 = ArraySize(preset.relicPerks);
+        let relicCount: Int32 = BuildCodeValidator.Clamp(ArraySize(preset.relicPerks), 0, 255);
         ArrayPush(bytes, relicCount);
-        for rp in preset.relicPerks {
+        let rIdx: Int32 = 0;
+        while rIdx < relicCount {
+            let rp: SNewPerk = preset.relicPerks[rIdx];
             let rpTypeInt: Int32 = EnumInt(rp.type);
             ArrayPush(bytes, rpTypeInt / 256);
             ArrayPush(bytes, rpTypeInt % 256);
             ArrayPush(bytes, BuildCodeValidator.Clamp(rp.currLevel, 0, 3));
+            rIdx += 1;
         }
 
         // 8. Cyberware (Count + 10 bytes per item: 1 area byte + 1 slot byte + 8 hash)
-        let cwCount: Int32 = ArraySize(preset.cyberware);
+        let cwCount: Int32 = BuildCodeValidator.Clamp(ArraySize(preset.cyberware), 0, 255);
         ArrayPush(bytes, cwCount);
-        for cw in preset.cyberware {
+        let cwIdx: Int32 = 0;
+        while cwIdx < cwCount {
+            let cw: ref<PresetCyberwareItem> = preset.cyberware[cwIdx];
             ArrayPush(bytes, EnumInt(cw.area) & 255);
             ArrayPush(bytes, cw.slotIndex & 255);
             let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
             BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(tdbid));
+            cwIdx += 1;
         }
 
         // 9. Weapons (Count + 9 bytes per weapon: 1 slot + 8 hash)
-        let wCount: Int32 = ArraySize(preset.weapons);
+        let wCount: Int32 = BuildCodeValidator.Clamp(ArraySize(preset.weapons), 0, 255);
         ArrayPush(bytes, wCount);
-        for w in preset.weapons {
+        let wIdx: Int32 = 0;
+        while wIdx < wCount {
+            let w: ref<PresetWeaponItem> = preset.weapons[wIdx];
             ArrayPush(bytes, w.slotIndex & 255);
             let wTdbid: TweakDBID = ItemID.GetTDBID(w.itemID);
             BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(wTdbid));
+            wIdx += 1;
         }
 
         // 10. Quickslots (Count + 9 bytes per quickslot: 1 type + 8 hash)
-        let qCount: Int32 = ArraySize(preset.quickslots);
+        let qCount: Int32 = BuildCodeValidator.Clamp(ArraySize(preset.quickslots), 0, 255);
         ArrayPush(bytes, qCount);
-        for q in preset.quickslots {
+        let qIdx: Int32 = 0;
+        while qIdx < qCount {
+            let q: ref<PresetQuickslotItem> = preset.quickslots[qIdx];
             ArrayPush(bytes, q.slotType & 255);
             let qTdbid: TweakDBID = ItemID.GetTDBID(q.itemID);
             BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(qTdbid));
+            qIdx += 1;
         }
 
         // 11. Quickhacks (Count + 8 bytes per program hash)
-        let qhCount: Int32 = ArraySize(preset.quickhacks);
+        let qhCount: Int32 = BuildCodeValidator.Clamp(ArraySize(preset.quickhacks), 0, 255);
         ArrayPush(bytes, qhCount);
-        for qh in preset.quickhacks {
-            BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(qh));
+        let qhIdx: Int32 = 0;
+        while qhIdx < qhCount {
+            BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(preset.quickhacks[qhIdx]));
+            qhIdx += 1;
         }
 
         // Calculate CRC-32 over raw binary bytes

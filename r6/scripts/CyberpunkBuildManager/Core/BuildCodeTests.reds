@@ -18,6 +18,7 @@ public class BuildCodeTestSuite {
         if !BuildCodeTestSuite.TestForgivingPaste() { allPassed = false; }
         if !BuildCodeTestSuite.TestWrongPrefix() { allPassed = false; }
         if !BuildCodeTestSuite.TestEmptyString() { allPassed = false; }
+        if !BuildCodeTestSuite.TestStringSerializationRoundtrip() { allPassed = false; }
 
         return allPassed;
     }
@@ -62,6 +63,23 @@ public class BuildCodeTestSuite {
         cw3.itemID = ItemID.FromTDBID(t"Items.SubdermalArmorLegendary");
         ArrayPush(preset.cyberware, cw3);
 
+        let rp1: SNewPerk;
+        rp1.type = gamedataNewPerkType.Espionage_Central_Milestone_1;
+        rp1.currLevel = 1;
+        ArrayPush(preset.relicPerks, rp1);
+
+        let w1: ref<PresetWeaponItem> = new PresetWeaponItem();
+        w1.slotIndex = 0;
+        w1.itemID = ItemID.FromTDBID(t"Items.Preset_Unity_Default");
+        ArrayPush(preset.weapons, w1);
+
+        let q1: ref<PresetQuickslotItem> = new PresetQuickslotItem();
+        q1.slotType = 0;
+        q1.itemID = ItemID.FromTDBID(t"Items.FirstAidWhiffV0");
+        ArrayPush(preset.quickslots, q1);
+
+        ArrayPush(preset.quickhacks, t"Items.OverheatLvl4Program");
+
         return preset;
     }
 
@@ -99,6 +117,9 @@ public class BuildCodeTestSuite {
             return false;
         }
         if !Equals(candidate.cyberware[2].area, gamedataEquipmentArea.IntegumentarySystemCW) {
+            return false;
+        }
+        if ArraySize(candidate.relicPerks) != 1 || ArraySize(candidate.weapons) != 1 || ArraySize(candidate.quickslots) != 1 || ArraySize(candidate.quickhacks) != 1 {
             return false;
         }
 
@@ -189,6 +210,23 @@ public class BuildCodeTestSuite {
             return false; // Must be ERR_EMPTY_STRING
         }
 
+        return true;
+    }
+
+    // Case 7: Global string SerializeToString / DeserializeFromString roundtrip
+    private static func TestStringSerializationRoundtrip() -> Bool {
+        let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let raw: String = preset.SerializeToString();
+        let parsed: ref<BuildPreset> = BuildPreset.DeserializeFromString(raw);
+        if !IsDefined(parsed) {
+            return false;
+        }
+        if !Equals(parsed.GetPresetName(), "TestBuild") || parsed.body != 20 || ArraySize(parsed.perks) != 2 {
+            return false;
+        }
+        if ArraySize(parsed.relicPerks) != 1 || ArraySize(parsed.cyberware) != 3 || ArraySize(parsed.weapons) != 1 || ArraySize(parsed.quickslots) != 1 || ArraySize(parsed.quickhacks) != 1 {
+            return false;
+        }
         return true;
     }
 }

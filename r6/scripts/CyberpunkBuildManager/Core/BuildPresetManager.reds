@@ -89,6 +89,37 @@ public func GetTotalSpentRelicPoints() -> Int32 {
 
 public class BuildPresetManager {
 
+    // Resolves localized item display name with TweakDB fallback
+    public static func GetItemDisplayName(tdbid: TweakDBID) -> String {
+        let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(tdbid);
+        let nameStr: String = "";
+        if IsDefined(rec) {
+            nameStr = GetLocalizedTextByKey(rec.DisplayName());
+        }
+        if StrLen(nameStr) == 0 {
+            nameStr = TDBID.ToStringDEBUG(tdbid);
+        }
+        return nameStr;
+    }
+
+    // Sells existing primary or Relic perks whose level exceeds the target preset
+    private static func SellExcessPerks(devData: ref<PlayerDevelopmentData>, curBoughtPerks: array<SNewPerk>, preset: ref<BuildPreset>, isEspionage: Bool) {
+        for curPerk in curBoughtPerks {
+            if Equals(devData.IsNewPerkEspionage(curPerk.type), isEspionage) {
+                let targetLvl: Int32 = isEspionage ? preset.GetPresetRelicPerkLevel(curPerk.type) : preset.GetPresetPerkLevel(curPerk.type);
+                if curPerk.currLevel > targetLvl {
+                    let soldLevel: Int32 = 0;
+                    let toSell: Int32 = curPerk.currLevel - targetLvl;
+                    let s: Int32 = 0;
+                    while s < toSell {
+                        devData.ForceSellNewPerk(curPerk.type, soldLevel);
+                        s += 1;
+                    }
+                }
+            }
+        }
+    }
+
     // Returns all 10 Cyberware equipment areas in Cyberpunk 2077 (SystemReplacementCW first so Chrome Compressor capacity applies early)
     public static func GetCyberwareAreas() -> array<gamedataEquipmentArea> {
         let areas: array<gamedataEquipmentArea>;
@@ -689,42 +720,36 @@ public class BuildPresetManager {
                 audit.ownedCyberware += 1;
             } else {
                 audit.missingCyberwareCount += 1;
-                let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
-                let locName: String = "";
-                let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(tdbid);
-                if IsDefined(rec) {
-                    locName = GetLocalizedTextByKey(rec.DisplayName());
-                }
-                if StrLen(locName) == 0 {
-                    locName = TDBID.ToStringDEBUG(tdbid);
-                }
-                ArrayPush(audit.missingCyberwareNames, locName);
+                ArrayPush(audit.missingCyberwareNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(cw.itemID)));
             }
         }
 
-        // 6. Audit Weapons
-        audit.hasWeapons = preset.HasWeapons();
-        audit.totalWeapons = ArraySize(preset.weapons);
+        // 6. Audit Weapons & Quickslots
+        audit.hasWeapons = preset.HasWeapons() || preset.HasQuickslots();
+        audit.totalWeapons = ArraySize(preset.weapons) + ArraySize(preset.quickslots);
         audit.ownedWeapons = 0;
         audit.missingWeaponsCount = 0;
 
-        if audit.hasWeapons {
+        if preset.HasWeapons() {
             for w in preset.weapons {
                 let realW: ItemID = BuildPresetManager.ResolveBestWeapon(player, w.itemID, invItems);
                 if ts.HasItem(player, realW) || eqData.IsEquipped(realW) {
                     audit.ownedWeapons += 1;
                 } else {
                     audit.missingWeaponsCount += 1;
-                    let tdbid: TweakDBID = ItemID.GetTDBID(w.itemID);
-                    let wRec: ref<Item_Record> = TweakDBInterface.GetItemRecord(tdbid);
-                    let wName: String = "";
-                    if IsDefined(wRec) {
-                        wName = GetLocalizedTextByKey(wRec.DisplayName());
-                    }
-                    if StrLen(wName) == 0 {
-                        wName = TDBID.ToStringDEBUG(tdbid);
-                    }
-                    ArrayPush(audit.missingWeaponsNames, wName);
+                    ArrayPush(audit.missingWeaponsNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(w.itemID)));
+                }
+            }
+        }
+
+        if preset.HasQuickslots() {
+            for pq in preset.quickslots {
+                let realQ: ItemID = BuildPresetManager.ResolveBestWeapon(player, pq.itemID, invItems);
+                if ts.HasItem(player, realQ) || eqData.IsEquipped(realQ) {
+                    audit.ownedWeapons += 1;
+                } else {
+                    audit.missingWeaponsCount += 1;
+                    ArrayPush(audit.missingWeaponsNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(pq.itemID)));
                 }
             }
         }
@@ -750,15 +775,7 @@ public class BuildPresetManager {
                         audit.fallbackQuickhacks += 1;
                     } else {
                         audit.missingQuickhacksCount += 1;
-                        let qhRec: ref<Item_Record> = TweakDBInterface.GetItemRecord(qhTDBID);
-                        let qhName: String = "";
-                        if IsDefined(qhRec) {
-                            qhName = GetLocalizedTextByKey(qhRec.DisplayName());
-                        }
-                        if StrLen(qhName) == 0 {
-                            qhName = TDBID.ToStringDEBUG(qhTDBID);
-                        }
-                        ArrayPush(audit.missingQuickhacksNames, qhName);
+                        ArrayPush(audit.missingQuickhacksNames, BuildPresetManager.GetItemDisplayName(qhTDBID));
                     }
                 }
             }
@@ -842,22 +859,17 @@ public class BuildPresetManager {
             statsSys.AddSavedModifier(pId, modifier);
         }
 
-        // 5. Auto-spawn missing Cyberware items into player inventory
-        let invItems: array<wref<gameItemData>>;
-        ts.GetItemList(player, invItems);
-
+        // 5. Auto-spawn exact-tier missing Cyberware items into player inventory
         for cw in preset.cyberware {
-            let curEquipped: ItemID = eqData.GetItemInEquipSlot(cw.area, cw.slotIndex);
-            if !BuildPresetManager.IsSameCyberware(curEquipped, cw.itemID) {
-                let candidateID: ItemID = BuildPresetManager.ResolveBestCyberware(player, cw.itemID, invItems);
-                if !ts.HasItem(player, candidateID) && !eqData.IsEquipped(candidateID) {
-                    let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
-                    ts.GiveItemByTDBID(player, tdbid, 1);
-                }
+            let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
+            if TDBID.IsValid(tdbid) && !IsDefined(ts.GetItemDataByTDBID(player, tdbid)) {
+                ts.GiveItemByTDBID(player, tdbid, 1);
             }
         }
 
         // 6. Auto-spawn missing Weapons into player inventory
+        let invItems: array<wref<gameItemData>>;
+        ts.GetItemList(player, invItems);
         if preset.HasWeapons() {
             for w in preset.weapons {
                 let resolvedW: ItemID = BuildPresetManager.ResolveBestWeapon(player, w.itemID, invItems);
@@ -867,11 +879,10 @@ public class BuildPresetManager {
             }
         }
 
-        // 7. Auto-spawn missing Quickhacks into player inventory
+        // 7. Auto-spawn exact-tier missing Quickhacks into player inventory
         if preset.HasQuickhacks() {
             for qh in preset.quickhacks {
-                let resolvedQH: ItemID = BuildPresetManager.ResolveBestQuickhack(player, qh, invItems);
-                if !ts.HasItem(player, resolvedQH) {
+                if TDBID.IsValid(qh) && !IsDefined(ts.GetItemDataByTDBID(player, qh)) {
                     ts.GiveItemByTDBID(player, qh, 1);
                 }
             }
@@ -962,9 +973,12 @@ public class BuildPresetManager {
 
                 if !ItemID.IsValid(targetItem) {
                     shouldUnequip = ItemID.IsValid(currentItem);
-                } else if !BuildPresetManager.IsSameCyberware(currentItem, targetItem) && ItemID.IsValid(currentItem) {
-                    let candidateID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
-                    shouldUnequip = ts.HasItem(player, candidateID);
+                } else {
+                    let sameItem: Bool = forceLoad ? (ItemID.GetTDBID(currentItem) == ItemID.GetTDBID(targetItem)) : BuildPresetManager.IsSameCyberware(currentItem, targetItem);
+                    if !sameItem && ItemID.IsValid(currentItem) {
+                        let candidateID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
+                        shouldUnequip = ts.HasItem(player, candidateID);
+                    }
                 }
 
                 if shouldUnequip {
@@ -1000,20 +1014,7 @@ public class BuildPresetManager {
         let curBoughtPerks: array<SNewPerk> = devData.GetAllBoughtPerks();
 
         // Pass A: Sell excess primary perks that are not in the preset or exceed target level
-        for curPerk in curBoughtPerks {
-            if !devData.IsNewPerkEspionage(curPerk.type) {
-                let targetLvl: Int32 = preset.GetPresetPerkLevel(curPerk.type);
-                if curPerk.currLevel > targetLvl {
-                    let soldLevel: Int32 = 0;
-                    let toSell: Int32 = curPerk.currLevel - targetLvl;
-                    let s: Int32 = 0;
-                    while s < toSell {
-                        devData.ForceSellNewPerk(curPerk.type, soldLevel);
-                        s += 1;
-                    }
-                }
-            }
-        }
+        BuildPresetManager.SellExcessPerks(devData, curBoughtPerks, preset, false);
 
         // Pass B: Buy needed primary perks up to target level (Multi-pass loop to resolve prerequisites)
         let pass: Int32 = 0;
@@ -1043,20 +1044,7 @@ public class BuildPresetManager {
         // ====================================================================
         if manageRelic {
             // Pass A: Sell excess Relic perks
-            for curRelic in curBoughtPerks {
-                if devData.IsNewPerkEspionage(curRelic.type) {
-                    let targetLvl: Int32 = preset.GetPresetRelicPerkLevel(curRelic.type);
-                    if curRelic.currLevel > targetLvl {
-                        let soldLevel: Int32 = 0;
-                        let toSell: Int32 = curRelic.currLevel - targetLvl;
-                        let s: Int32 = 0;
-                        while s < toSell {
-                            devData.ForceSellNewPerk(curRelic.type, soldLevel);
-                            s += 1;
-                        }
-                    }
-                }
-            }
+            BuildPresetManager.SellExcessPerks(devData, curBoughtPerks, preset, true);
 
             // Pass B: Buy Milestone Relic perks first (Jailbreak, Emergency Cloaking, Vulnerability Analytics)
             for relicEntry in preset.relicPerks {
@@ -1107,7 +1095,8 @@ public class BuildPresetManager {
                 let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
                 let targetItem: ItemID = preset.GetCyberwareItem(area, s);
 
-                if ItemID.IsValid(targetItem) && !BuildPresetManager.IsSameCyberware(currentItem, targetItem) {
+                let sameItem: Bool = forceLoad ? (ItemID.GetTDBID(currentItem) == ItemID.GetTDBID(targetItem)) : BuildPresetManager.IsSameCyberware(currentItem, targetItem);
+                if ItemID.IsValid(targetItem) && !sameItem {
                     let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
                     if ts.HasItem(player, realTargetID) {
                         let equipReq = new EquipRequest();
@@ -1122,14 +1111,18 @@ public class BuildPresetManager {
                             eqData.EquipItem(realTargetID, s, true, false);
                         }
 
-                        // shortcut: direct slot fallback kept for Cyberware-EX extra slots whose perk prereq refreshes next frame
+                        // shortcut: direct slot fallback gated to forceLoad or Cyberware-EX extra slots when capacity fits (prereqs refresh next frame)
                         if !eqData.IsEquipped(realTargetID) && !eqData.IsSideUpgradeEquipped(realTargetID) {
-                            let areaIdx: Int32 = eqData.GetEquipAreaIndex(area);
-                            if areaIdx >= 0 {
-                                if s >= ArraySize(eqData.m_equipment.equipAreas[areaIdx].equipSlots) {
-                                    ArrayResize(eqData.m_equipment.equipAreas[areaIdx].equipSlots, s + 1);
+                            if forceLoad || (s >= BuildPreset.GetVanillaMaxSlots(area) && audit.missingCapacity == 0) {
+                                let areaIdx: Int32 = eqData.GetEquipAreaIndex(area);
+                                if areaIdx >= 0 {
+                                    if s >= ArraySize(eqData.m_equipment.equipAreas[areaIdx].equipSlots) {
+                                        ArrayResize(eqData.m_equipment.equipAreas[areaIdx].equipSlots, s + 1);
+                                    }
+                                    eqData.m_equipment.equipAreas[areaIdx].equipSlots[s].itemID = realTargetID;
                                 }
-                                eqData.m_equipment.equipAreas[areaIdx].equipSlots[s].itemID = realTargetID;
+                            } else {
+                                missingCWCount += 1;
                             }
                         }
                     } else {
@@ -1229,6 +1222,8 @@ public class BuildPresetManager {
                     if !(curQ == resolvedQ) {
                         eqData.EquipItem(resolvedQ, 0, true, false);
                     }
+                } else {
+                    missingWCount += 1;
                 }
             }
         }

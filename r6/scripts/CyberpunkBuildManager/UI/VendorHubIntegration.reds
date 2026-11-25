@@ -36,15 +36,8 @@ private let m_buildsTabIndex: Int32;
 @wrapMethod(VendorHubMenuGameController)
 protected cb func OnInitialize() -> Void {
     wrappedMethod();
-
-    let root: ref<inkCompoundWidget> = this.GetRootCompoundWidget();
-    this.m_buildManagerPage = BuildManagerPageController.Create();
-    this.m_buildManagerPage.Reparent(root);
-    this.m_buildManagerPage.GetRootWidget().SetVisible(false);
-    // NOTE: m_buildsTabIndex is intentionally NOT set here.
-    // SetupMenuTabs() runs before OnInitialize() in the engine lifecycle,
-    // so setting it here would clobber the value already assigned by SetupMenuTabs.
-    // The Int32 zero-default is safe; SetupMenuTabs will assign the correct index (>= 3).
+    // NOTE: m_buildManagerPage is lazy-created in OnValueChanged only when opening BUILDS at a Ripperdoc.
+    // SetupMenuTabs() runs before OnInitialize(), so m_buildsTabIndex is already initialized cleanly.
 }
 
 // ----------------------------------------------------------------------------

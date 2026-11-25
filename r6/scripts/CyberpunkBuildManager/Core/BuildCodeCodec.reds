@@ -33,18 +33,6 @@ public class BuildCodeCodec {
         return crc ^ 4294967295u;
     }
 
-    public static func CalculateStringCRC32(str: String) -> Uint32 {
-        let bytes: array<Int32>;
-        let len: Int32 = StrLen(str);
-        let i: Int32 = 0;
-        while i < len {
-            let ch: String = StrMid(str, i, 1);
-            ArrayPush(bytes, BuildCodeCodec.CharToAscii(ch));
-            i += 1;
-        }
-        return BuildCodeCodec.CalculateCRC32(bytes);
-    }
-
     // ------------------------------------------------------------------------
     // URL-Safe Base64 Alphabet: A-Z, a-z, 0-9, -, _
     // ------------------------------------------------------------------------
@@ -65,9 +53,9 @@ public class BuildCodeCodec {
         let i: Int32 = 0;
 
         while i < count {
-            let b0: Int32 = bytes[i];
-            let b1: Int32 = (i + 1 < count) ? bytes[i + 1] : 0;
-            let b2: Int32 = (i + 2 < count) ? bytes[i + 2] : 0;
+            let b0: Int32 = bytes[i] & 255;
+            let b1: Int32 = (i + 1 < count) ? (bytes[i + 1] & 255) : 0;
+            let b2: Int32 = (i + 2 < count) ? (bytes[i + 2] & 255) : 0;
             let remaining: Int32 = count - i;
 
             let c0: Int32 = b0 / 4;
@@ -113,7 +101,7 @@ public class BuildCodeCodec {
                 let b1: Int32 = ((v1 % 16) * 16) + (v2 / 4);
                 ArrayPush(bytes, b1);
             }
-            if remLen > 3 && v3 >= 0 {
+            if remLen > 3 && v2 >= 0 && v3 >= 0 {
                 let b2: Int32 = ((v2 % 4) * 64) + v3;
                 ArrayPush(bytes, b2);
             }
@@ -167,18 +155,6 @@ public class BuildCodeCodec {
             v = v / 16ul;
         }
         return res;
-    }
-
-    public static func Uint64ToHexPadded(val: Uint64, digits: Int32) -> String {
-        let h: String = BuildCodeCodec.Uint64ToHex(val);
-        while StrLen(h) < digits {
-            h = "0" + h;
-        }
-        return h;
-    }
-
-    public static func HexToUint64(hexStr: String) -> Uint64 {
-        return ParseUint64(hexStr, 16);
     }
 
     // Fast ASCII mapper for basic characters

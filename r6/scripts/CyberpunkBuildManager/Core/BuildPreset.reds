@@ -119,22 +119,11 @@ public class BuildPreset extends IScriptable {
         return ArraySize(this.quickslots) > 0;
     }
 
-    public func GetWeaponItem(slotIndex: Int32) -> ItemID {
-        for w in this.weapons {
-            if w.slotIndex == slotIndex {
-                return w.itemID;
-            }
-        }
-        return ItemID.None();
-    }
-
-    public func GetQuickslotItem(slotType: Int32) -> ItemID {
-        for q in this.quickslots {
-            if q.slotType == slotType {
-                return q.itemID;
-            }
-        }
-        return ItemID.None();
+    public static func SanitizeText(str: String) -> String {
+        let clean: String = StrReplace(str, "|", "-");
+        clean = StrReplace(clean, ",", " ");
+        clean = StrReplace(clean, ":", "-");
+        return clean;
     }
 
     public func GetCapacityText() -> String {
@@ -149,10 +138,7 @@ public class BuildPreset extends IScriptable {
     }
 
     public func SetPresetName(nameStr: String) {
-        let cleanName: String = StrReplace(nameStr, "|", "-");
-        cleanName = StrReplace(cleanName, ",", " ");
-        cleanName = StrReplace(cleanName, ":", "-");
-        this.name = StringToName(cleanName);
+        this.name = StringToName(BuildPreset.SanitizeText(nameStr));
     }
 
     public func GetTimestamp() -> String {
@@ -220,16 +206,6 @@ public class BuildPreset extends IScriptable {
             }
         }
         return ItemID.None();
-    }
-
-    // Checks whether this preset has any cyberware defined for the given area
-    public func HasCyberwareInArea(area: gamedataEquipmentArea) -> Bool {
-        for item in this.cyberware {
-            if Equals(item.area, area) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // Canonical vanilla maximum slot ceilings per anatomical area
@@ -309,19 +285,6 @@ public class BuildPreset extends IScriptable {
         return this.GetCyberwareCountInArea(gamedataEquipmentArea.SystemReplacementCW) > 1;
     }
 
-    // Generates a comprehensive readable summary string for UI badges
-    public func GetSummaryText() -> String {
-        let relicPoints: Int32 = this.GetTotalRequiredRelicPoints();
-        let relicStr: String = "";
-        if relicPoints > 0 {
-            relicStr = "   |   Relic: " + ToString(relicPoints);
-        }
-        return "Body " + ToString(this.body) + "  •  Ref " + ToString(this.reflexes) + "  •  Tech " + ToString(this.technicalAbility) + "  •  Int " + ToString(this.intelligence) + "  •  Cool " + ToString(this.cool) 
-            + "   |   Perks: " + ToString(this.GetTotalRequiredPerkPoints()) 
-            + relicStr 
-            + "   |   Cyberware: " + ToString(ArraySize(this.cyberware));
-    }
-
     // Clones the preset into an independent, deep-copied instance
     public func Clone() -> ref<BuildPreset> {
         let copy: ref<BuildPreset> = new BuildPreset();
@@ -368,12 +331,8 @@ public class BuildPreset extends IScriptable {
 
     // Serializes the preset to a clean delimited string for external storage
     public func SerializeToString() -> String {
-        let safeName: String = StrReplace(this.GetPresetName(), "|", "-");
-        safeName = StrReplace(safeName, ",", " ");
-        safeName = StrReplace(safeName, ":", "-");
-        let safeTime: String = StrReplace(this.GetTimestamp(), "|", "-");
-        safeTime = StrReplace(safeTime, ",", " ");
-        safeTime = StrReplace(safeTime, ":", "-");
+        let safeName: String = BuildPreset.SanitizeText(this.GetPresetName());
+        let safeTime: String = BuildPreset.SanitizeText(this.GetTimestamp());
         let result: String = safeName + "|" + safeTime + "|";
         result += ToString(this.body) + "," + ToString(this.reflexes) + "," + ToString(this.technicalAbility) + "," + ToString(this.intelligence) + "," + ToString(this.cool) + "|";
         result += ToString(this.cyberwareCapacity) + "," + ToString(this.maxCyberwareCapacity) + "|";
@@ -554,13 +513,8 @@ public class BuildPreset extends IScriptable {
         return preset;
     }
 
-    // Exports this preset as a compact, shareable CBM2 build code
+    // Exports this preset as a compact, shareable CBM3 build code
     public func ExportToBuildCode() -> String {
         return BuildCodeValidator.PackPreset(this);
-    }
-
-    // Decodes and validates a CBM2 build code into a BuildImportResult
-    public static func ImportFromBuildCode(code: String) -> ref<BuildImportResult> {
-        return BuildCodeValidator.ValidateAndParse(code);
     }
 }

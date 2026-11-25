@@ -530,7 +530,7 @@ public class BuildManagerPageController extends inkCustomController {
         let modalInput: ref<HubTextInput> = HubTextInput.Create();
         modalInput.SetName(n"ModalTextInput");
         modalInput.SetWidth(1280.0);
-        modalInput.SetMaxLength(40);
+        modalInput.SetMaxLength(24);
         modalInput.Reparent(inputContainer);
         this.m_modalInput = modalInput;
         this.m_modalInputContainer = inputContainer;
@@ -686,7 +686,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Preset Card Selection Callback (Hooked from PresetListItemController)
     public func OnPresetCardSelected(preset: ref<BuildPreset>, card: ref<PresetListItemController>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if Equals(this.m_selectedCard, card) {
             // Deselect card and revert to Active Character telemetry
             card.SetSelected(false);
@@ -716,7 +716,7 @@ public class BuildManagerPageController extends inkCustomController {
             return;
         }
 
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if !IsDefined(player) {
             return;
         }
@@ -1061,7 +1061,7 @@ public class BuildManagerPageController extends inkCustomController {
             return;
         }
 
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if IsDefined(player) {
             this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Active V", true, true);
         }
@@ -1203,7 +1203,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Triggered when "SNAPSHOT" button is clicked (Left Column)
     protected cb func OnSnapshotClicked(widget: wref<inkWidget>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
         if IsDefined(player) && IsDefined(system) {
@@ -1298,7 +1298,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Called by PresetListItemController when player clicks "RENAME" on a preset card
     public func OnPresetRenameRequested(index: Int32, currentName: String, isGlobal: Bool) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         this.m_modalMode = 2;
         this.m_modalTargetIndex = index;
         this.m_modalTargetIsGlobal = isGlobal;
@@ -1322,7 +1322,7 @@ public class BuildManagerPageController extends inkCustomController {
     // Called when player clicks "EXPORT" on a local preset card
     public func OnPresetExportRequested(index: Int32) {
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if IsDefined(system) {
             if !system.IsCETAvailable() {
                 this.ShowStatus("CET required to export to Global!", 2);
@@ -1345,7 +1345,7 @@ public class BuildManagerPageController extends inkCustomController {
     // Called when player clicks "COPY TO SAVE" on a global preset card
     public func OnPresetCopyRequested(index: Int32) {
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if IsDefined(system) {
             if !system.CanAddPreset() {
                 this.ShowStatus("LOCAL PRESET LIMIT REACHED (20 max)!", 2);
@@ -1362,7 +1362,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Triggered when "IMPORT FROM CLIPBOARD" button is clicked (Left Column)
     protected cb func OnImportClicked(widget: wref<inkWidget>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
         if !IsDefined(system) { return; }
@@ -1442,7 +1442,7 @@ public class BuildManagerPageController extends inkCustomController {
         if !IsDefined(preset) { return; }
         let code: String = preset.ExportToBuildCode();
         GameInstance.GetInkSystem().SetClipboardText(code);
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if IsDefined(player) {
             GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
         }
@@ -1458,7 +1458,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Triggered when "CLEAR ALL" button is clicked (Left Column)
     protected cb func OnClearAllClicked(widget: wref<inkWidget>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         this.m_modalMode = 5;
         let targetLabel: String = this.m_isGlobalView ? "ALL GLOBAL PRESETS" : "ALL LOCAL PRESETS";
         this.m_modalTitle.SetText("CLEAR ALL PRESETS?");
@@ -1479,7 +1479,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Called by PresetListItemController when player clicks "LOAD" on a preset
     public func OnPresetLoadRequested(preset: ref<BuildPreset>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if !IsDefined(preset) || !IsDefined(player) {
             return;
         }
@@ -1627,7 +1627,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Called by PresetListItemController when player clicks "DELETE" on a preset
     public func OnPresetDeleteRequested(index: Int32) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
         if !IsDefined(system) {
             return;
@@ -1666,16 +1666,13 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Callback when user confirms in the modal popup
     protected cb func OnModalConfirmClicked(widget: wref<inkWidget>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
         switch this.m_modalMode {
             case 1: // Snapshot
                 this.m_modalOverlay.SetVisible(false);
-                let chosenName: String = this.m_modalInput.GetText();
-                chosenName = StrReplace(chosenName, "|", "-");
-                chosenName = StrReplace(chosenName, ",", " ");
-                chosenName = StrReplace(chosenName, ":", "-");
+                let chosenName: String = BuildPresetSystem.Trim(BuildPreset.SanitizeText(this.m_modalInput.GetText()));
                 if StrLen(chosenName) == 0 {
                     let nextIndex: Int32 = this.m_isGlobalView ? (system.GetGlobalCount() + 1) : (system.GetCount() + 1);
                     chosenName = (this.m_isGlobalView ? "Global #" : "Build #") + ToString(nextIndex);
@@ -1684,11 +1681,16 @@ public class BuildManagerPageController extends inkCustomController {
                 break;
 
             case 2: // Rename
-                let newName: String = this.m_modalInput.GetText();
-                newName = StrReplace(newName, "|", "-");
-                newName = StrReplace(newName, ",", " ");
-                newName = StrReplace(newName, ":", "-");
-                if StrLen(newName) > 0 && IsDefined(system) {
+                let newName: String = BuildPresetSystem.Trim(BuildPreset.SanitizeText(this.m_modalInput.GetText()));
+                if StrLen(newName) == 0 {
+                    this.m_modalTitle.SetText("RENAME FAILED: NAME CANNOT BE EMPTY");
+                    this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
+                    if IsDefined(player) {
+                        GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
+                    }
+                    return;
+                }
+                if IsDefined(system) {
                     if system.HasPresetWithName(newName, this.m_modalTargetIsGlobal, this.m_modalTargetIndex) {
                         this.m_modalTitle.SetText("RENAME FAILED: NAME ALREADY EXISTS");
                         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
@@ -1778,7 +1780,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Transitions the modal in-place into the Force Load Warning / Confirmation screen
     private func ShowForceLoadWarning() {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         this.m_modalMode = 6;
         this.m_modalTitle.SetText("[ FORCE LOAD: AUTO-GRANT REQUIREMENTS ]");
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
@@ -1825,7 +1827,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Callback when user cancels or closes the modal popup
     protected cb func OnModalCancelClicked(widget: wref<inkWidget>) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
 
         if this.m_modalMode == 6 {
             // Player clicked "BACK TO AUDIT": return to the audit report view
@@ -1845,7 +1847,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Executes the actual snapshot creation
     private func ExecuteSnapshot(presetName: String) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
         if !IsDefined(player) || !IsDefined(system) {
@@ -1899,7 +1901,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Executes loading of a preset (Standard or Force Load)
     private func ExecuteLoad(preset: ref<BuildPreset>, forceLoad: Bool) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         if IsDefined(player) && IsDefined(preset) {
             let res: Int32 = BuildPresetManager.LoadPreset(player, preset, forceLoad, this.m_modalTargetAudit);
             this.m_modalTargetAudit = null;
@@ -1932,7 +1934,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Executes deletion of a preset
     private func ExecuteDelete(index: Int32) {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
         if IsDefined(system) {
@@ -1954,7 +1956,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Executes clear all presets
     private func ExecuteClearAll() {
-        let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
+        let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
         if IsDefined(system) {
@@ -1972,6 +1974,10 @@ public class BuildManagerPageController extends inkCustomController {
             player.SetWarningMessage("All build presets cleared.", SimpleMessageType.Neutral);
             GameObject.PlaySoundEvent(player, n"ui_menu_item_disassemble");
         }
+    }
+
+    private func GetPlayer() -> ref<PlayerPuppet> {
+        return GameInstance.GetPlayerSystem(GetGameInstance()).GetLocalPlayerControlledGameObject() as PlayerPuppet;
     }
 
     public static func Create() -> ref<BuildManagerPageController> {

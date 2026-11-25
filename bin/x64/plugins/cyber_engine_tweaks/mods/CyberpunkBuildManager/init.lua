@@ -56,12 +56,14 @@ local function savePresetsToDisk()
         end
     end
 
+    local ok, encoded = pcall(function() return json.encode(formatted) end)
+    if not ok or type(encoded) ~= "string" or #encoded == 0 then
+        return
+    end
+
     local file = io.open(PRESETS_FILE, "w")
     if file then
-        local ok, encoded = pcall(function() return json.encode(formatted) end)
-        if ok and encoded then
-            file:write(encoded)
-        end
+        file:write(encoded)
         file:close()
     end
 end

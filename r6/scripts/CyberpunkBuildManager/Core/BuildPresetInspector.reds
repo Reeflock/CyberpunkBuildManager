@@ -77,7 +77,7 @@ public class BuildPresetInspector {
 
         for rp in preset.relicPerks {
             if rp.currLevel > 0 {
-                relicPts += BuildPresetManager.GetRelicPerkCost(rp.type) * rp.currLevel;
+                relicPts += BuildPresetManager.GetRelicPerkCost(rp.type);
             }
         }
     }

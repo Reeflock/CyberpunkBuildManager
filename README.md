@@ -63,7 +63,7 @@ Clicking on any preset card in the list highlights it in gold and dynamically up
 * **Ergonomic Layout**: Scaled preset group tabs and color-coded buttons (`LOAD`, `RENAME`, `CODE`, `EXPORT` / `COPY TO SAVE`, `DELETE`).
 * **Scrollable Preset List**: Vertical `inkScrollArea` with auto-hiding scrollbar slider supports large preset libraries cleanly.
 * **Universal Hub Menu & Composable Ripperdoc Integration**: Accessible seamlessly from the main pause Hub Menu (<kbd>I</kbd>) anywhere in Night City and Dogtown, and via non-destructive `@wrapMethod` hooks inside every Ripperdoc clinic chair (compatible with third-party vendor mods).
-* **Controller & Keyboard Support**: Full gamepad navigation (<kbd>LB</kbd> / <kbd>RB</kbd>, <kbd>ESC</kbd>, <kbd>B</kbd>, <kbd>Enter</kbd>).
+* **Controller & Keyboard Support**: Full gamepad navigation (<kbd>LB</kbd> / <kbd>RB</kbd>, <kbd>ESC</kbd>, <kbd>B</kbd>).
 
 ### 8. Compact Clipboard Build Sharing (`CBM3`)
 Share complete builds effortlessly across Discord, Reddit, and forums with zero file transfers:

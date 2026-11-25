@@ -37,7 +37,7 @@ public class BuildPresetSystem extends ScriptableSystem {
         return ArraySize(this.m_globalPresets) < BuildPresetSystem.GetMaxGlobalPresets();
     }
 
-    private func Trim(str: String) -> String {
+    public static func Trim(str: String) -> String {
         let s: String = str;
         while StrLen(s) > 0 && (Equals(StrLeft(s, 1), " ") || Equals(StrLeft(s, 1), "\t")) {
             s = StrRight(s, StrLen(s) - 1);
@@ -55,11 +55,11 @@ public class BuildPresetSystem extends ScriptableSystem {
 
     public func HasPresetWithName(name: String, isGlobal: Bool, excludeIndex: Int32) -> Bool {
         let presets: array<ref<BuildPreset>> = isGlobal ? this.m_globalPresets : this.m_presets;
-        let targetLower: String = StrLower(this.Trim(name));
+        let targetLower: String = StrLower(BuildPresetSystem.Trim(name));
         let i: Int32 = 0;
         while i < ArraySize(presets) {
             if excludeIndex < 0 || i != excludeIndex {
-                if Equals(StrLower(this.Trim(presets[i].GetPresetName())), targetLower) {
+                if Equals(StrLower(BuildPresetSystem.Trim(presets[i].GetPresetName())), targetLower) {
                     return true;
                 }
             }
@@ -74,7 +74,7 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     public func GetUniquePresetName(baseName: String, isGlobal: Bool, excludeIndex: Int32) -> String {
-        let cleanName: String = this.Trim(baseName);
+        let cleanName: String = BuildPresetSystem.Trim(baseName);
         if StrLen(cleanName) == 0 {
             cleanName = "Build";
         }
@@ -138,10 +138,6 @@ public class BuildPresetSystem extends ScriptableSystem {
     // ------------------------------------------------------------------------
     public func IsCETAvailable() -> Bool {
         return this.m_isCETAvailable;
-    }
-
-    public func SetCETAvailable(available: Bool) {
-        this.m_isCETAvailable = available;
     }
 
     public func GetGlobalPresets() -> array<ref<BuildPreset>> {
@@ -221,36 +217,12 @@ public class BuildPresetSystem extends ScriptableSystem {
         // Handled via CET Observe() in init.lua
     }
 
-    // Clears global presets without triggering an on-disk save event (for CET synchronization)
-    public func ClearGlobalPresetsInternal() {
-        ArrayClear(this.m_globalPresets);
-    }
-
-    // Appends a single serialized global preset from CET
-    public func AddSerializedGlobalPreset(raw: String) {
-        if this.CanAddGlobalPreset() {
-            let p: ref<BuildPreset> = BuildPreset.DeserializeFromString(raw);
-            if IsDefined(p) {
-                ArrayPush(this.m_globalPresets, p);
-            }
-        }
-    }
-
     // Returns a single serialized global preset by index
     public func GetSerializedGlobalPreset(index: Int32) -> String {
         if index >= 0 && index < ArraySize(this.m_globalPresets) {
             return this.m_globalPresets[index].SerializeToString();
         }
         return "";
-    }
-
-    // Used by CET to retrieve all global presets as serialized strings
-    public func GetSerializedGlobalPresets() -> array<String> {
-        let result: array<String>;
-        for p in this.m_globalPresets {
-            ArrayPush(result, p.SerializeToString());
-        }
-        return result;
     }
 
     // Used by CET on startup/session start to inject presets from disk

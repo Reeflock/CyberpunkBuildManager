@@ -21,12 +21,6 @@ public class CompactButton extends SimpleButton {
         }
     }
 
-    public func SetButtonSize(width: Float, height: Float) {
-        if IsDefined(this.m_root) {
-            this.m_root.SetSize(Vector2(width, height));
-        }
-    }
-
     public func SetTextColor(colorProp: CName) {
         if IsDefined(this.m_label) {
             this.m_label.BindProperty(n"tintColor", colorProp);
