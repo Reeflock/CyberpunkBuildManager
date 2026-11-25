@@ -61,7 +61,8 @@ Clicking on any preset card in the list highlights it in gold and dynamically up
 * **Confirmation Popups**: Immersive dark modal dialogs prevent accidental overrides on **LOAD**, **DELETE**, and **CLEAR ALL**.
 * **In-Game Renaming**: Dedicated **RENAME** button on every preset card with live keyboard input via Codeware's `HubTextInput`.
 * **Ergonomic Layout**: Scaled preset group tabs and color-coded buttons (`LOAD`, `RENAME`, `CODE`, `EXPORT` / `COPY TO SAVE`, `DELETE`).
-* **Universal Hub Menu & Ripperdoc Integration**: Accessible seamlessly from the main pause Hub Menu (<kbd>I</kbd>) anywhere in Night City and Dogtown, and directly from the menu carousel at every Ripperdoc clinic chair.
+* **Scrollable Preset List**: Vertical `inkScrollArea` with auto-hiding scrollbar slider supports large preset libraries cleanly.
+* **Universal Hub Menu & Composable Ripperdoc Integration**: Accessible seamlessly from the main pause Hub Menu (<kbd>I</kbd>) anywhere in Night City and Dogtown, and via non-destructive `@wrapMethod` hooks inside every Ripperdoc clinic chair (compatible with third-party vendor mods).
 * **Controller & Keyboard Support**: Full gamepad navigation (<kbd>LB</kbd> / <kbd>RB</kbd>, <kbd>ESC</kbd>, <kbd>B</kbd>, <kbd>Enter</kbd>).
 
 ### 8. Compact Clipboard Build Sharing (`CBM3`)
@@ -109,6 +110,15 @@ CyberpunkBuildManager/
 ├── .gitignore
 └── README.md
 ```
+
+---
+
+## Changelog
+
+* **v1.1.2** *(2026-11-25)*: Added vertical preset list scrolling, 2-pass cyberware swap (unequip pass before perk selling, empty-area unequip, and `SystemReplacementCW`-first ordering for Chrome Compressor capacity), and decoupled quickslot force-load + unarmed weapon resolution.
+* **v1.1.1** *(2026-11-24)*: Refactored Ripperdoc clinic hooks (`VendorHubIntegration.reds`) from `@replaceMethod` to composable `@wrapMethod` for full third-party vendor mod compatibility.
+* **v1.1.0** *(2026-11-23)*: Added Compact Clipboard Build Sharing (`CBM3`), preset name deduplication/collision prevention, and Cyberware-EX extra slot synchronization fixes.
+* **v1.0.0** *(2026-11-23)*: Initial release — Hub Menu & Ripperdoc integration, Local/Global dual-scope storage, Pre-Load Audit, Standard/Force Load modes, and Dynamic Build Inspector Dock.
 
 ---
 
