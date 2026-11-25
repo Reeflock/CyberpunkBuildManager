@@ -115,6 +115,10 @@ public class BuildPreset extends IScriptable {
         return ArraySize(this.quickhacks) > 0;
     }
 
+    public func HasQuickslots() -> Bool {
+        return ArraySize(this.quickslots) > 0;
+    }
+
     public func GetWeaponItem(slotIndex: Int32) -> ItemID {
         for w in this.weapons {
             if w.slotIndex == slotIndex {

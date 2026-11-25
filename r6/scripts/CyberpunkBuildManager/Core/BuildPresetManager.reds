@@ -89,11 +89,11 @@ public func GetTotalSpentRelicPoints() -> Int32 {
 
 public class BuildPresetManager {
 
-    // Returns all 10 Cyberware equipment areas in Cyberpunk 2077
+    // Returns all 10 Cyberware equipment areas in Cyberpunk 2077 (SystemReplacementCW first so Chrome Compressor capacity applies early)
     public static func GetCyberwareAreas() -> array<gamedataEquipmentArea> {
         let areas: array<gamedataEquipmentArea>;
-        ArrayPush(areas, gamedataEquipmentArea.FrontalCortexCW);
         ArrayPush(areas, gamedataEquipmentArea.SystemReplacementCW);
+        ArrayPush(areas, gamedataEquipmentArea.FrontalCortexCW);
         ArrayPush(areas, gamedataEquipmentArea.ArmsCW);
         ArrayPush(areas, gamedataEquipmentArea.EyesCW);
         ArrayPush(areas, gamedataEquipmentArea.MusculoskeletalSystemCW);
@@ -876,6 +876,16 @@ public class BuildPresetManager {
                 }
             }
         }
+
+        // 8. Auto-spawn missing Quickslots (consumables / gadgets) into player inventory
+        if preset.HasQuickslots() {
+            for pq in preset.quickslots {
+                let resolvedQ: ItemID = BuildPresetManager.ResolveBestWeapon(player, pq.itemID, invItems);
+                if !ts.HasItem(player, resolvedQ) && !eqData.IsEquipped(resolvedQ) {
+                    ts.GiveItemByTDBID(player, ItemID.GetTDBID(pq.itemID), 1);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -933,6 +943,41 @@ public class BuildPresetManager {
         let totalPerkPool: Int32 = BuildPresetManager.CalculatePerkPool(player, statsSys, devData);
         let totalRelicPool: Int32 = BuildPresetManager.CalculateRelicPool(player, devData);
         let manageRelic: Bool = ArraySize(preset.relicPerks) > 0;
+
+        // ====================================================================
+        // PHASE 4A: UNEQUIP CLEARED & REPLACED CYBERWARE FIRST
+        // Unequip before selling perks (e.g. Edgerunner) and before equipping new chrome
+        // so Cyberware Capacity never transiently overflows.
+        // ====================================================================
+        let invItems: array<wref<gameItemData>>;
+        ts.GetItemList(player, invItems);
+        let cwAreas: array<gamedataEquipmentArea> = BuildPresetManager.GetCyberwareAreas();
+        for area in cwAreas {
+            let slotCount: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, area);
+            let s: Int32 = 0;
+            while s < slotCount {
+                let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
+                let targetItem: ItemID = preset.GetCyberwareItem(area, s);
+                let shouldUnequip: Bool = false;
+
+                if !ItemID.IsValid(targetItem) {
+                    shouldUnequip = ItemID.IsValid(currentItem);
+                } else if !BuildPresetManager.IsSameCyberware(currentItem, targetItem) && ItemID.IsValid(currentItem) {
+                    let candidateID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
+                    shouldUnequip = ts.HasItem(player, candidateID);
+                }
+
+                if shouldUnequip {
+                    let unequipReq = new UninstallCyberwareRequest();
+                    unequipReq.owner = player;
+                    unequipReq.areaType = area;
+                    unequipReq.slotIndex = s;
+                    unequipReq.force = true;
+                    eqData.OnUninstallCyberwareRequest(unequipReq);
+                }
+                s += 1;
+            }
+        }
 
         // ====================================================================
         // PHASE 1: ATTRIBUTES (Set attributes first so perk trees can be unlocked)
@@ -1050,12 +1095,11 @@ public class BuildPresetManager {
         }
 
         // ====================================================================
-        // PHASE 4: CYBERWARE (Differential equipment - leave matching items alone!)
+        // PHASE 4B: EQUIP TARGET CYBERWARE (leave matching items untouched)
         // ====================================================================
         let missingCWCount: Int32 = 0;
-        let invItems: array<wref<gameItemData>>;
+        ArrayClear(invItems);
         ts.GetItemList(player, invItems);
-        let cwAreas: array<gamedataEquipmentArea> = BuildPresetManager.GetCyberwareAreas();
         for area in cwAreas {
             let slotCount: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, area);
             let s: Int32 = 0;
@@ -1063,32 +1107,9 @@ public class BuildPresetManager {
                 let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
                 let targetItem: ItemID = preset.GetCyberwareItem(area, s);
 
-                if !ItemID.IsValid(targetItem) {
-                    // Preset has no item for this slot. If something is equipped and the preset defines items in this area, unequip it
-                    if ItemID.IsValid(currentItem) && preset.HasCyberwareInArea(area) {
-                        let unequipReq = new UninstallCyberwareRequest();
-                        unequipReq.owner = player;
-                        unequipReq.areaType = area;
-                        unequipReq.slotIndex = s;
-                        unequipReq.force = true;
-                        eqData.OnUninstallCyberwareRequest(unequipReq);
-                    }
-                } else if !BuildPresetManager.IsSameCyberware(currentItem, targetItem) {
-                    // Resolve the best matching ItemID in inventory (highest quality/tier available)
+                if ItemID.IsValid(targetItem) && !BuildPresetManager.IsSameCyberware(currentItem, targetItem) {
                     let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
-                    let hasCandidate: Bool = ts.HasItem(player, realTargetID);
-
-                    if hasCandidate {
-                        // Candidate exists in inventory: unequip old, equip new
-                        if ItemID.IsValid(currentItem) {
-                            let unequipReq = new UninstallCyberwareRequest();
-                            unequipReq.owner = player;
-                            unequipReq.areaType = area;
-                            unequipReq.slotIndex = s;
-                            unequipReq.force = true;
-                            eqData.OnUninstallCyberwareRequest(unequipReq);
-                        }
-
+                    if ts.HasItem(player, realTargetID) {
                         let equipReq = new EquipRequest();
                         equipReq.addToInventory = false;
                         equipReq.itemID = realTargetID;
@@ -1101,7 +1122,7 @@ public class BuildPresetManager {
                             eqData.EquipItem(realTargetID, s, true, false);
                         }
 
-                        // Direct slot write fallback to guarantee slot assignment
+                        // shortcut: direct slot fallback kept for Cyberware-EX extra slots whose perk prereq refreshes next frame
                         if !eqData.IsEquipped(realTargetID) && !eqData.IsSideUpgradeEquipped(realTargetID) {
                             let areaIdx: Int32 = eqData.GetEquipAreaIndex(area);
                             if areaIdx >= 0 {
@@ -1112,11 +1133,9 @@ public class BuildPresetManager {
                             }
                         }
                     } else {
-                        // Candidate not in inventory: do NOT touch current slot!
                         missingCWCount += 1;
                     }
                 }
-                // If IsSameCyberware(currentItem, targetItem), KEEP IT! No unequip, no re-equip, no race condition!
                 s += 1;
             }
         }
@@ -1192,12 +1211,24 @@ public class BuildPresetManager {
                     missingWCount += 1;
                 }
             }
+        }
 
+        if preset.HasQuickslots() {
             for pq in preset.quickslots {
-                let qArea: gamedataEquipmentArea = (pq.slotType == 0) ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot;
-                let curQ: ItemID = eqData.GetItemInEquipSlot(qArea, 0);
-                if !(curQ == pq.itemID) && ts.HasItem(player, pq.itemID) {
-                    eqData.EquipItem(pq.itemID, 0, true, false);
+                let resolvedQ: ItemID = BuildPresetManager.ResolveBestWeapon(player, pq.itemID, invItems);
+
+                if !ItemID.IsValid(resolvedQ) && forceLoad {
+                    let qTDBID: TweakDBID = ItemID.GetTDBID(pq.itemID);
+                    ts.GiveItemByTDBID(player, qTDBID, 1);
+                    resolvedQ = ItemID.FromTDBID(qTDBID);
+                }
+
+                if ItemID.IsValid(resolvedQ) && ts.HasItem(player, resolvedQ) {
+                    let qArea: gamedataEquipmentArea = (pq.slotType == 0) ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot;
+                    let curQ: ItemID = eqData.GetItemInEquipSlot(qArea, 0);
+                    if !(curQ == resolvedQ) {
+                        eqData.EquipItem(resolvedQ, 0, true, false);
+                    }
                 }
             }
         }

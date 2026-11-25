@@ -11,6 +11,8 @@ import CyberpunkBuildManager.Core.*
 import CyberpunkBuildManager.Storage.*
 
 public class BuildManagerPageController extends inkCustomController {
+    private let m_listScrollWrapper: wref<inkCanvas>;
+    private let m_scrollController: wref<inkScrollController>;
     private let m_listContainer: wref<inkVerticalPanel>;
     private let m_emptyStateText: wref<inkText>;
     private let m_snapshotBtn: ref<SimpleButton>;
@@ -359,12 +361,67 @@ public class BuildManagerPageController extends inkCustomController {
         listHeading.Reparent(rightColumn);
         this.m_listHeading = listHeading;
 
-        // Vertical panel for preset item rows
+        // Scrollable viewport for preset item rows (keeps presets 8..50 reachable)
+        let listScrollWrapper: ref<inkCanvas> = new inkCanvas();
+        listScrollWrapper.SetName(n"ListScrollWrapper");
+        listScrollWrapper.SetSize(Vector2(2440.0, 1620.0));
+        listScrollWrapper.SetInteractive(true);
+        listScrollWrapper.Reparent(rightColumn);
+        this.m_listScrollWrapper = listScrollWrapper;
+
+        let scrollArea: ref<inkScrollArea> = new inkScrollArea();
+        scrollArea.SetName(n"ListScrollArea");
+        scrollArea.SetAnchor(inkEAnchor.TopLeft);
+        scrollArea.SetAnchorPoint(Vector2(0.0, 0.0));
+        scrollArea.SetSize(Vector2(2410.0, 1620.0));
+        scrollArea.SetFitToContentDirection(inkFitToContentDirection.Horizontal);
+        scrollArea.SetConstrainContentPosition(true);
+        scrollArea.SetUseInternalMask(true);
+        scrollArea.SetInteractive(true);
+        scrollArea.Reparent(listScrollWrapper);
+
         let listContainer: ref<inkVerticalPanel> = new inkVerticalPanel();
         listContainer.SetName(n"ListContainer");
+        listContainer.SetFitToContent(true);
+        listContainer.SetAnchor(inkEAnchor.TopLeft);
+        listContainer.SetAnchorPoint(Vector2(0.0, 0.0));
         listContainer.SetChildMargin(inkMargin(0.0, 14.0, 0.0, 14.0));
-        listContainer.Reparent(rightColumn);
+        listContainer.Reparent(scrollArea);
         this.m_listContainer = listContainer;
+
+        let sliderArea: ref<inkCanvas> = new inkCanvas();
+        sliderArea.SetName(n"ListScrollBar");
+        sliderArea.SetSize(Vector2(8.0, 1620.0));
+        sliderArea.SetAnchor(inkEAnchor.TopRight);
+        sliderArea.SetAnchorPoint(Vector2(1.0, 0.0));
+        let sliderHandle: ref<inkRectangle> = new inkRectangle();
+        sliderHandle.SetName(n"ListScrollHandle");
+        sliderHandle.SetAnchor(inkEAnchor.TopFillHorizontaly);
+        sliderHandle.SetSize(Vector2(8.0, 60.0));
+        sliderHandle.SetInteractive(true);
+        sliderHandle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+        sliderHandle.BindProperty(n"tintColor", n"MainColors.Red");
+        sliderHandle.SetOpacity(0.8);
+        sliderHandle.Reparent(sliderArea);
+        sliderArea.Reparent(listScrollWrapper);
+
+        let sliderCtrl: ref<inkSliderController> = new inkSliderController();
+        sliderCtrl.slidingAreaRef = inkWidgetRef.Create(sliderArea);
+        sliderCtrl.handleRef = inkWidgetRef.Create(sliderHandle);
+        sliderCtrl.direction = inkESliderDirection.Vertical;
+        sliderCtrl.autoSizeHandle = true;
+        sliderCtrl.percentHandleSize = 0.35;
+        sliderCtrl.minHandleSize = 50.0;
+        sliderCtrl.Setup(0.0, 1.0, 0.0);
+        sliderArea.AttachController(sliderCtrl);
+
+        let scrollCtrl: ref<inkScrollController> = new inkScrollController();
+        scrollCtrl.ScrollArea = inkScrollAreaRef.Create(scrollArea);
+        scrollCtrl.VerticalScrollBarRef = inkWidgetRef.Create(sliderArea);
+        scrollCtrl.autoHideVertical = true;
+        scrollCtrl.direction = inkEScrollDirection.Vertical;
+        listScrollWrapper.AttachController(scrollCtrl);
+        this.m_scrollController = scrollCtrl;
 
         // Empty state label
         let emptyText: ref<inkText> = new inkText();
@@ -982,6 +1039,9 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_isGlobalView = false;
         this.m_inspectedPreset = null;
         this.m_selectedCard = null;
+        if IsDefined(this.m_scrollController) {
+            this.m_scrollController.SetScrollPosition(0.0);
+        }
         this.RefreshList();
     }
 
@@ -989,6 +1049,9 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_isGlobalView = true;
         this.m_inspectedPreset = null;
         this.m_selectedCard = null;
+        if IsDefined(this.m_scrollController) {
+            this.m_scrollController.SetScrollPosition(0.0);
+        }
         this.RefreshList();
     }
 
@@ -1054,6 +1117,7 @@ public class BuildManagerPageController extends inkCustomController {
         if this.m_isGlobalView {
             // GLOBAL VIEW
             if !system.IsCETAvailable() {
+                if IsDefined(this.m_listScrollWrapper) { this.m_listScrollWrapper.SetVisible(false); }
                 this.m_emptyStateText.SetText("Global cross-save storage requires Cyber Engine Tweaks (CET).\nInstall CET to access and share presets across all your game saves.");
                 this.m_emptyStateText.SetVisible(true);
                 this.UpdateOverview();
@@ -1064,12 +1128,14 @@ public class BuildManagerPageController extends inkCustomController {
             let count: Int32 = ArraySize(globalPresets);
 
             if count == 0 {
+                if IsDefined(this.m_listScrollWrapper) { this.m_listScrollWrapper.SetVisible(false); }
                 this.m_emptyStateText.SetText("No global presets saved yet.\nClick 'SNAPSHOT TO GLOBAL' or click 'EXPORT' on any local preset to make it global.");
                 this.m_emptyStateText.SetVisible(true);
                 this.UpdateOverview();
                 return;
             }
 
+            if IsDefined(this.m_listScrollWrapper) { this.m_listScrollWrapper.SetVisible(true); }
             this.m_emptyStateText.SetVisible(false);
 
             let i: Int32 = 0;
@@ -1090,12 +1156,14 @@ public class BuildManagerPageController extends inkCustomController {
             let count: Int32 = ArraySize(localPresets);
 
             if count == 0 {
+                if IsDefined(this.m_listScrollWrapper) { this.m_listScrollWrapper.SetVisible(false); }
                 this.m_emptyStateText.SetText("No local presets saved for this character yet.\nClick 'SNAPSHOT TO THIS SAVE' to save your active build.");
                 this.m_emptyStateText.SetVisible(true);
                 this.UpdateOverview();
                 return;
             }
 
+            if IsDefined(this.m_listScrollWrapper) { this.m_listScrollWrapper.SetVisible(true); }
             this.m_emptyStateText.SetVisible(false);
 
             let i: Int32 = 0;
