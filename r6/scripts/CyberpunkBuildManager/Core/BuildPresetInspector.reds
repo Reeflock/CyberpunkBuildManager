@@ -142,7 +142,7 @@ public class BuildPresetInspector {
         let items: array<String>;
         for c in cyberware {
             if Equals(c.area, area) {
-                let tdbid: TweakDBID = ItemID.GetTDBID(c.itemID);
+                let tdbid: TweakDBID = c.RecordID();
                 let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(tdbid);
                 let nameStr: String = "";
                 if IsDefined(rec) {

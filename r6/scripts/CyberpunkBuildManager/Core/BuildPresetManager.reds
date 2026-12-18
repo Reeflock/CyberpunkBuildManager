@@ -736,7 +736,11 @@ public class BuildPresetManager {
             let index: Int32 = 0;
             while index < slots {
                 let current: ItemID = eq.GetItemInEquipSlot(area, index);
-                let target: ItemID = IsDefined(preset) ? preset.GetCyberwareItem(area, index) : current;
+                let slot: ref<PresetCyberwareItem> = IsDefined(preset) ? preset.GetCyberwareSlot(area, index) : null;
+                let target: ItemID = IsDefined(slot) ? slot.ResolveID() : ItemID.None();
+                if !IsDefined(preset) || (IsDefined(slot) && !ItemID.IsValid(target)) {
+                    target = current;
+                }
                 index += 1;
                 if ItemID.IsValid(target) {
                     let planned: ItemID = current;
@@ -820,12 +824,12 @@ public class BuildPresetManager {
         audit.missingCyberwareCount = 0;
 
         for cw in preset.cyberware {
-            let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, cw.itemID, invItems);
+            let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, cw.ResolveID(), invItems);
             if ItemID.IsValid(realTargetID) && ts.HasItem(player, realTargetID) {
                 audit.ownedCyberware += 1;
             } else {
                 audit.missingCyberwareCount += 1;
-                ArrayPush(audit.missingCyberwareNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(cw.itemID)));
+                ArrayPush(audit.missingCyberwareNames, BuildPresetManager.GetItemDisplayName(cw.RecordID()));
             }
         }
 
@@ -957,7 +961,7 @@ public class BuildPresetManager {
 
         // 4. Auto-spawn exact-tier missing Cyberware items into player inventory
         for cw in preset.cyberware {
-            let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
+            let tdbid: TweakDBID = cw.RecordID();
             if TDBID.IsValid(tdbid) && IsDefined(TweakDBInterface.GetItemRecord(tdbid))
                 && cw.slotIndex < BuildPresetManager.GetMaxSlotsForArea(eqData, cw.area)
                 && !IsDefined(ts.GetItemDataByTDBID(player, tdbid)) {
@@ -1064,11 +1068,12 @@ public class BuildPresetManager {
             let s: Int32 = 0;
             while s < slotCount {
                 let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
-                let targetItem: ItemID = preset.GetCyberwareItem(area, s);
+                let slot = preset.GetCyberwareSlot(area, s);
+                let targetItem: ItemID = IsDefined(slot) ? slot.ResolveID() : ItemID.None();
                 let shouldUnequip: Bool = false;
 
                 if !ItemID.IsValid(targetItem) {
-                    shouldUnequip = ItemID.IsValid(currentItem);
+                    shouldUnequip = !IsDefined(slot) && ItemID.IsValid(currentItem);
                 } else {
                     let sameItem: Bool = BuildPresetManager.MatchesEquipped(player, currentItem, targetItem, forceLoad);
                     if !sameItem && ItemID.IsValid(currentItem) {
@@ -1218,10 +1223,13 @@ public class BuildPresetManager {
             let s: Int32 = 0;
             while s < slotCount {
                 let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
-                let targetItem: ItemID = preset.GetCyberwareItem(area, s);
+                let slot = preset.GetCyberwareSlot(area, s);
+                let targetItem: ItemID = IsDefined(slot) ? slot.ResolveID() : ItemID.None();
 
                 let sameItem: Bool = BuildPresetManager.MatchesEquipped(player, currentItem, targetItem, forceLoad);
-                if ItemID.IsValid(targetItem) && !sameItem {
+                if IsDefined(slot) && !ItemID.IsValid(targetItem) {
+                    missingCWCount += 1;
+                } else if ItemID.IsValid(targetItem) && !sameItem {
                     let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
                     if ItemID.IsValid(realTargetID) && ts.HasItem(player, realTargetID) {
                         let equipReq = new EquipRequest();

@@ -173,7 +173,7 @@ public class BuildCodeValidator {
             let cw: ref<PresetCyberwareItem> = preset.cyberware[cwIdx];
             ArrayPush(bytes, EnumInt(cw.area) & 255);
             ArrayPush(bytes, cw.slotIndex & 255);
-            let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
+            let tdbid: TweakDBID = cw.RecordID();
             BuildCodeValidator.PushUint64Bytes(bytes, TDBID.ToNumber(tdbid));
             cwIdx += 1;
         }
@@ -424,7 +424,7 @@ public class BuildCodeValidator {
                 let cwItem: ref<PresetCyberwareItem> = new PresetCyberwareItem();
                 cwItem.area = IntEnum<gamedataEquipmentArea>(areaInt);
                 cwItem.slotIndex = slotInt;
-                cwItem.itemID = ItemID.FromTDBID(tdbid);
+                cwItem.SetRecord(tdbid);
                 ArrayPush(candidate.cyberware, cwItem);
                 if !IsDefined(itemRec) {
                     missingItems += 1;

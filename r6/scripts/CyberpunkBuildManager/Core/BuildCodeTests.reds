@@ -27,7 +27,9 @@ public class BuildCodeTestSuite {
     private static func TestSlotPreservation() -> Bool {
         let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
         let unavailable: TweakDBID = t"Items.CBMUnavailableTestImplant";
-        preset.cyberware[0].itemID = ItemID.FromTDBID(unavailable);
+        preset.cyberware[0].SetRecord(unavailable);
+        ArrayClear(preset.weapons);
+        ArrayClear(preset.quickslots);
         ArrayClear(preset.quickhacks);
         ArrayPush(preset.quickhacks, TDBID.None());
         if !preset.HasQuickhacks() || preset.QuickhackCount() != 0 { return false; }
@@ -37,7 +39,7 @@ public class BuildCodeTestSuite {
         if !result.IsSuccess() || !result.HasMissingItems() { return false; }
         let parsed: ref<BuildPreset> = BuildPreset.DeserializeFromString(result.candidatePreset.SerializeToString());
         return IsDefined(parsed) && ArraySize(parsed.cyberware) == 3
-            && ItemID.GetTDBID(parsed.cyberware[0].itemID) == unavailable
+            && parsed.cyberware[0].RecordID() == unavailable && !ItemID.IsValid(parsed.cyberware[0].ResolveID())
             && ArraySize(parsed.quickhacks) == 3 && parsed.QuickhackCount() == 1
             && parsed.quickhacks[1] == t"Items.OverheatLvl4Program";
     }

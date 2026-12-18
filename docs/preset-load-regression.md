@@ -15,6 +15,20 @@ alongside these cases.
 | Force Load | Import a 350-cost preset with 100 cost unavailable and a 280 ceiling. With 250 actually installed, expect no capacity grant. At 300 installed, expect +20. Repeat and reload to check for stacking. |
 | Quickhack failure | Load with no usable deck, a deck with fewer slots, and an unavailable program. Expect a partial-load message. Check the combat quickhack menu after a successful swap. |
 
+## Missing record and empty field checks
+
+- Build the unavailable implant fixture with `PresetCyberwareItem.SetRecord`.
+  Constructing an ItemID directly from an absent record discards its hash.
+  Verify the hash with `RecordID()` after code import, global serialization
+  and cloning. The resolved ItemID should remain invalid until the record exists.
+- Standard Load the imported clone. Expect partial success (2) and the same
+  equipped instance in the unavailable slot. An omitted slot still means clear.
+  Check that the capacity audit includes the implant left in place.
+- With the same deck, save global presets with weapons disabled and enabled.
+  Compare every program slot after deserializing, including gaps. With weapons
+  disabled the serialized text contains adjacent pipes before the program list.
+  Also try a character with no Relic perks to check earlier empty fields.
+
 Older presets only retain the quickhack sequence that was originally saved.
 Recreate them to capture gaps. Previously discarded implant records require
 reimporting the original code.

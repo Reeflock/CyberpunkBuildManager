@@ -10,6 +10,27 @@ public class PresetCyberwareItem extends IScriptable {
     public persistent let area: gamedataEquipmentArea;
     public persistent let slotIndex: Int32;
     public persistent let itemID: ItemID;
+    // ItemID.FromTDBID returns None for records absent from this installation.
+    public persistent let missingRecord: TweakDBID;
+
+    public func SetRecord(id: TweakDBID) {
+        this.itemID = ItemID.None();
+        if IsDefined(TweakDBInterface.GetItemRecord(id)) {
+            this.itemID = ItemID.FromTDBID(id);
+        }
+        this.missingRecord = ItemID.IsValid(this.itemID) ? TDBID.None() : id;
+    }
+
+    public func RecordID() -> TweakDBID {
+        return ItemID.IsValid(this.itemID) ? ItemID.GetTDBID(this.itemID) : this.missingRecord;
+    }
+
+    public func ResolveID() -> ItemID {
+        if !ItemID.IsValid(this.itemID) && IsDefined(TweakDBInterface.GetItemRecord(this.missingRecord)) {
+            return ItemID.FromTDBID(this.missingRecord);
+        }
+        return this.itemID;
+    }
 }
 
 public class PresetWeaponItem extends IScriptable {
@@ -207,14 +228,19 @@ public class BuildPreset extends IScriptable {
         return 0;
     }
 
-    // Returns the saved ItemID for a given cyberware equipment area and slot index
-    public func GetCyberwareItem(area: gamedataEquipmentArea, slotIndex: Int32) -> ItemID {
+    // An omitted slot should clear. An explicit unavailable item should leave the slot alone.
+    public func GetCyberwareSlot(area: gamedataEquipmentArea, slotIndex: Int32) -> ref<PresetCyberwareItem> {
         for item in this.cyberware {
             if Equals(item.area, area) && item.slotIndex == slotIndex {
-                return item.itemID;
+                return item;
             }
         }
-        return ItemID.None();
+        return null;
+    }
+
+    public func GetCyberwareItem(area: gamedataEquipmentArea, slotIndex: Int32) -> ItemID {
+        let slot = this.GetCyberwareSlot(area, slotIndex);
+        return IsDefined(slot) ? slot.ResolveID() : ItemID.None();
     }
 
     // Canonical vanilla maximum slot ceilings per anatomical area
@@ -318,6 +344,7 @@ public class BuildPreset extends IScriptable {
             cwCopy.area = cw.area;
             cwCopy.slotIndex = cw.slotIndex;
             cwCopy.itemID = cw.itemID;
+            cwCopy.missingRecord = cw.missingRecord;
             ArrayPush(copy.cyberware, cwCopy);
         }
         for w in this.weapons {
@@ -340,7 +367,7 @@ public class BuildPreset extends IScriptable {
 
     // Unavailable mod records may lack a debug name. Preserve their numeric ID.
     private static func EncodeSlotRecord(id: TweakDBID) -> String {
-        if !TDBID.IsValid(id) { return "-"; }
+        if TDBID.ToNumber(id) == 0ul { return "-"; }
         if !IsDefined(TweakDBInterface.GetItemRecord(id)) {
             return "#" + BuildCodeCodec.Uint64ToHex(TDBID.ToNumber(id));
         }
@@ -387,7 +414,7 @@ public class BuildPreset extends IScriptable {
         i = 0;
         while i < cwCount {
             if i > 0 { result += ","; }
-            let tdbid: TweakDBID = ItemID.GetTDBID(this.cyberware[i].itemID);
+            let tdbid: TweakDBID = this.cyberware[i].RecordID();
             result += ToString(EnumInt(this.cyberware[i].area)) + ":" + ToString(this.cyberware[i].slotIndex) + ":" + BuildPreset.EncodeSlotRecord(tdbid);
             i += 1;
         }
@@ -429,7 +456,8 @@ public class BuildPreset extends IScriptable {
 
     // Deserializes a string from external storage back into a BuildPreset
     public static func DeserializeFromString(raw: String) -> ref<BuildPreset> {
-        let sections: array<String> = StrSplit(raw, "|");
+        // Keep empty fields so omitted weapons and quickslots cannot shift the deck.
+        let sections: array<String> = StrSplit(raw, "|", true);
         if ArraySize(sections) < 7 {
             return null;
         }
@@ -491,7 +519,7 @@ public class BuildPreset extends IScriptable {
                     let cw: ref<PresetCyberwareItem> = new PresetCyberwareItem();
                     cw.area = IntEnum<gamedataEquipmentArea>(StringToInt(parts[0], 0));
                     cw.slotIndex = StringToInt(parts[1], 0);
-                    cw.itemID = ItemID.FromTDBID(BuildPreset.DecodeSlotRecord(parts[2]));
+                    cw.SetRecord(BuildPreset.DecodeSlotRecord(parts[2]));
                     ArrayPush(preset.cyberware, cw);
                 }
             }
