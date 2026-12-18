@@ -864,7 +864,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if preset.HasQuickhacks() {
-            this.AddInspectorLabel("• Cyberdeck: " + ToString(ArraySize(preset.quickhacks)) + " quickhacks loaded", 28, n"Medium", n"MainColors.White");
+            this.AddInspectorLabel("• Cyberdeck: " + ToString(preset.QuickhackCount()) + " quickhacks loaded", 28, n"Medium", n"MainColors.White");
         } else {
             this.AddInspectorLabel("• Cyberdeck: No quickhacks included in preset", 28, n"Medium", n"MainColors.Grey");
         }
@@ -1024,7 +1024,7 @@ public class BuildManagerPageController extends inkCustomController {
         } else {
             let k: Int32 = 0;
             while k < qhCount {
-                let qhName: String = BuildPresetInspector.FormatQuickhackName(preset.quickhacks[k]);
+                let qhName: String = TDBID.IsValid(preset.quickhacks[k]) ? BuildPresetInspector.FormatQuickhackName(preset.quickhacks[k]) : "Empty";
                 this.AddInspectorLabel("• Slot " + ToString(k + 1) + ": " + qhName, 26, n"Medium", n"MainColors.White");
                 k += 1;
             }
@@ -1118,7 +1118,7 @@ public class BuildManagerPageController extends inkCustomController {
             // GLOBAL VIEW
             if !system.IsCETAvailable() {
                 if IsDefined(this.m_listScrollWrapper) { this.m_listScrollWrapper.SetVisible(false); }
-                this.m_emptyStateText.SetText("Global cross-save storage requires Cyber Engine Tweaks (CET).\nInstall CET to access and share presets across all your game saves.");
+                this.m_emptyStateText.SetText("Global storage unavailable. Check CET and presets.json.\nIf the file is damaged, check presets.json.bak and presets.json.tmp.");
                 this.m_emptyStateText.SetVisible(true);
                 this.UpdateOverview();
                 return;
@@ -1520,7 +1520,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if audit.requiredCapacity > 0 {
-            msg += "• CW Capacity: Needed " + ToString(audit.requiredCapacity) + " | Ceiling " + ToString(audit.effectiveCeiling);
+            msg += "• Standard Load CW Capacity: Needed " + ToString(audit.requiredCapacity) + " | Ceiling " + ToString(audit.effectiveCeiling);
             if audit.hasEdgerunner {
                 msg += " (+50 Edgerunner)";
             }
@@ -1788,7 +1788,7 @@ public class BuildManagerPageController extends inkCustomController {
         let warnMsg: String = "Force Load equips this entire build by automatically granting what your character is missing:\n\n";
         warnMsg += "• Points Deficit: Adds any missing Attribute, Perk, and Capacity points to your character.\n";
         warnMsg += "• Gear Deficit: Spawns unowned Cyberware, Weapons, and Quickhacks directly into your backpack.\n";
-        warnMsg += "• Safe & Permanent: Your save is completely safe. These added points and items simply become part of your character.\n\n";
+        warnMsg += "• Grants are permanent. Capacity is calculated after adding available gear and applying perks.\n\n";
         warnMsg += "(If you only want to use your existing points and gear, choose Standard Load instead).";
 
         this.m_modalMessage.SetText(warnMsg);
@@ -1914,7 +1914,12 @@ public class BuildManagerPageController extends inkCustomController {
                 }
             } else if res == 2 {
                 this.m_activeVSnapshot = null;
-                this.ShowStatus("LOADED: " + preset.GetPresetName() + " (missing cyberware skipped)", 1);
+                this.ShowStatus("LOADED: " + preset.GetPresetName() + " (some perks or equipment skipped)", 1);
+            } else if res == -4 {
+                this.ShowStatus("LOAD FAILED: Insufficient cyberware capacity. No changes made.", 2);
+            } else if res == 3 {
+                this.m_activeVSnapshot = null;
+                this.ShowStatus("PARTIAL LOAD: Quickhack layout incomplete. Check your cyberdeck.", 1);
             } else if res == -1 {
                 this.ShowStatus("LOAD FAILED: Insufficient Attribute Points (use Force Load)", 2);
                 GameObject.PlaySoundEvent(player, n"ui_menu_item_error");

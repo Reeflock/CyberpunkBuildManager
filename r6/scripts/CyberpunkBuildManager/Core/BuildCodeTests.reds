@@ -12,6 +12,7 @@ public class BuildCodeTestSuite {
     public static func RunAllTests() -> Bool {
         let allPassed: Bool = true;
 
+        if !BuildCodeTestSuite.TestSlotPreservation() { allPassed = false; }
         if !BuildCodeTestSuite.TestValidRoundtrip() { allPassed = false; }
         if !BuildCodeTestSuite.TestFlippedCharacter() { allPassed = false; }
         if !BuildCodeTestSuite.TestTruncatedCode() { allPassed = false; }
@@ -21,6 +22,24 @@ public class BuildCodeTestSuite {
         if !BuildCodeTestSuite.TestStringSerializationRoundtrip() { allPassed = false; }
 
         return allPassed;
+    }
+
+    private static func TestSlotPreservation() -> Bool {
+        let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let unavailable: TweakDBID = t"Items.CBMUnavailableTestImplant";
+        preset.cyberware[0].itemID = ItemID.FromTDBID(unavailable);
+        ArrayClear(preset.quickhacks);
+        ArrayPush(preset.quickhacks, TDBID.None());
+        if !preset.HasQuickhacks() || preset.QuickhackCount() != 0 { return false; }
+        ArrayPush(preset.quickhacks, t"Items.OverheatLvl4Program");
+        ArrayPush(preset.quickhacks, TDBID.None());
+        let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(preset.ExportToBuildCode());
+        if !result.IsSuccess() || !result.HasMissingItems() { return false; }
+        let parsed: ref<BuildPreset> = BuildPreset.DeserializeFromString(result.candidatePreset.SerializeToString());
+        return IsDefined(parsed) && ArraySize(parsed.cyberware) == 3
+            && ItemID.GetTDBID(parsed.cyberware[0].itemID) == unavailable
+            && ArraySize(parsed.quickhacks) == 3 && parsed.QuickhackCount() == 1
+            && parsed.quickhacks[1] == t"Items.OverheatLvl4Program";
     }
 
     private static func CreateMockPreset() -> ref<BuildPreset> {

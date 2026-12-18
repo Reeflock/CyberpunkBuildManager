@@ -111,6 +111,15 @@ public class BuildPreset extends IScriptable {
         return ArraySize(this.weapons) > 0;
     }
 
+    public func QuickhackCount() -> Int32 {
+        let count: Int32 = 0;
+        for id in this.quickhacks {
+            if TDBID.IsValid(id) { count += 1; }
+        }
+        return count;
+    }
+
+    // None marks an intentionally empty slot. An empty array leaves the deck alone.
     public func HasQuickhacks() -> Bool {
         return ArraySize(this.quickhacks) > 0;
     }
@@ -329,7 +338,23 @@ public class BuildPreset extends IScriptable {
         return copy;
     }
 
-    // Serializes the preset to a clean delimited string for external storage
+    // Unavailable mod records may lack a debug name. Preserve their numeric ID.
+    private static func EncodeSlotRecord(id: TweakDBID) -> String {
+        if !TDBID.IsValid(id) { return "-"; }
+        if !IsDefined(TweakDBInterface.GetItemRecord(id)) {
+            return "#" + BuildCodeCodec.Uint64ToHex(TDBID.ToNumber(id));
+        }
+        return TDBID.ToStringDEBUG(id);
+    }
+
+    private static func DecodeSlotRecord(token: String) -> TweakDBID {
+        if Equals(token, "-") { return TDBID.None(); }
+        if Equals(StrLeft(token, 1), "#") {
+            return TDBID.FromNumber(ParseUint64(StrRight(token, StrLen(token) - 1), 16));
+        }
+        return TDBID.Create(token);
+    }
+
     public func SerializeToString() -> String {
         let safeName: String = BuildPreset.SanitizeText(this.GetPresetName());
         let safeTime: String = BuildPreset.SanitizeText(this.GetTimestamp());
@@ -363,7 +388,7 @@ public class BuildPreset extends IScriptable {
         while i < cwCount {
             if i > 0 { result += ","; }
             let tdbid: TweakDBID = ItemID.GetTDBID(this.cyberware[i].itemID);
-            result += ToString(EnumInt(this.cyberware[i].area)) + ":" + ToString(this.cyberware[i].slotIndex) + ":" + TDBID.ToStringDEBUG(tdbid);
+            result += ToString(EnumInt(this.cyberware[i].area)) + ":" + ToString(this.cyberware[i].slotIndex) + ":" + BuildPreset.EncodeSlotRecord(tdbid);
             i += 1;
         }
 
@@ -395,7 +420,7 @@ public class BuildPreset extends IScriptable {
         i = 0;
         while i < qhCount {
             if i > 0 { result += ","; }
-            result += TDBID.ToStringDEBUG(this.quickhacks[i]);
+            result += BuildPreset.EncodeSlotRecord(this.quickhacks[i]);
             i += 1;
         }
 
@@ -466,7 +491,7 @@ public class BuildPreset extends IScriptable {
                     let cw: ref<PresetCyberwareItem> = new PresetCyberwareItem();
                     cw.area = IntEnum<gamedataEquipmentArea>(StringToInt(parts[0], 0));
                     cw.slotIndex = StringToInt(parts[1], 0);
-                    cw.itemID = ItemID.FromTDBID(TDBID.Create(parts[2]));
+                    cw.itemID = ItemID.FromTDBID(BuildPreset.DecodeSlotRecord(parts[2]));
                     ArrayPush(preset.cyberware, cw);
                 }
             }
@@ -505,7 +530,7 @@ public class BuildPreset extends IScriptable {
             let qhTokens: array<String> = StrSplit(sections[9], ",");
             for tok in qhTokens {
                 if StrLen(tok) > 0 {
-                    ArrayPush(preset.quickhacks, TDBID.Create(tok));
+                    ArrayPush(preset.quickhacks, BuildPreset.DecodeSlotRecord(tok));
                 }
             }
         }

@@ -34,7 +34,7 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     public func CanAddGlobalPreset() -> Bool {
-        return ArraySize(this.m_globalPresets) < BuildPresetSystem.GetMaxGlobalPresets();
+        return this.m_isCETAvailable && ArraySize(this.m_globalPresets) < BuildPresetSystem.GetMaxGlobalPresets();
     }
 
     public static func Trim(str: String) -> String {
@@ -136,6 +136,10 @@ public class BuildPresetSystem extends ScriptableSystem {
     // ------------------------------------------------------------------------
     // GLOBAL PRESETS (Cross-Save / External Disk)
     // ------------------------------------------------------------------------
+    public func DisableGlobalWrites() {
+        this.m_isCETAvailable = false;
+    }
+
     public func IsCETAvailable() -> Bool {
         return this.m_isCETAvailable;
     }
@@ -158,6 +162,7 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     public func DeleteGlobalPreset(index: Int32) {
+        if !this.m_isCETAvailable { return; }
         if index >= 0 && index < ArraySize(this.m_globalPresets) {
             ArrayErase(this.m_globalPresets, index);
             this.OnGlobalPresetsChanged();
@@ -165,6 +170,7 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     public func RenameGlobalPreset(index: Int32, newName: String) -> Bool {
+        if !this.m_isCETAvailable { return false; }
         if index >= 0 && index < ArraySize(this.m_globalPresets) {
             if this.HasPresetWithName(newName, true, index) {
                 return false;
@@ -177,6 +183,7 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     public func ClearGlobalPresets() {
+        if !this.m_isCETAvailable { return; }
         ArrayClear(this.m_globalPresets);
         this.OnGlobalPresetsChanged();
     }
@@ -226,16 +233,21 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     // Used by CET on startup/session start to inject presets from disk
-    public func LoadSerializedGlobalPresets(serializedList: array<String>) {
-        ArrayClear(this.m_globalPresets);
-        for raw in serializedList {
-            if this.CanAddGlobalPreset() {
-                let p: ref<BuildPreset> = BuildPreset.DeserializeFromString(raw);
-                if IsDefined(p) {
-                    ArrayPush(this.m_globalPresets, p);
-                }
-            }
+    public func LoadSerializedGlobalPresets(serializedList: array<String>) -> Bool {
+        let loaded: array<ref<BuildPreset>>;
+        this.m_isCETAvailable = false;
+        if ArraySize(serializedList) > BuildPresetSystem.GetMaxGlobalPresets() {
+            return false;
         }
+        for raw in serializedList {
+            let p: ref<BuildPreset> = BuildPreset.DeserializeFromString(raw);
+            if !IsDefined(p) {
+                return false;
+            }
+            ArrayPush(loaded, p);
+        }
+        this.m_globalPresets = loaded;
         this.m_isCETAvailable = true;
+        return true;
     }
 }

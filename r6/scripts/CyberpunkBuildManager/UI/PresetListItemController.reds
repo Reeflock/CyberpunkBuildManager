@@ -297,7 +297,7 @@ public class PresetListItemController extends inkCustomController {
                 + "   •   Cyberware: " + ToString(ArraySize(preset.cyberware)) + " installed";
 
             if preset.HasQuickhacks() {
-                summaryStr += "   •   Quickhacks: " + ToString(ArraySize(preset.quickhacks));
+                summaryStr += "   •   Quickhacks: " + ToString(preset.QuickhackCount());
             }
             if preset.HasWeapons() {
                 summaryStr += "   •   Weapons: " + ToString(ArraySize(preset.weapons));

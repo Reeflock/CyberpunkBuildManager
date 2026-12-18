@@ -8,6 +8,17 @@ module CyberpunkBuildManager.Core
 
 import CyberpunkBuildManager.Storage.*
 
+// Run the same synchronous game routines as the queued requests, including UI and cache updates.
+@addMethod(ItemModificationSystem)
+public func CBMInstallProgram(player: ref<PlayerPuppet>, deck: ItemID, program: ItemID, slot: TweakDBID) -> Bool {
+    return this.InstallItemPart(player, deck, program, slot);
+}
+
+@addMethod(ItemModificationSystem)
+public func CBMRemoveProgram(player: ref<PlayerPuppet>, deck: ItemID, slot: TweakDBID) {
+    this.RemoveItemPart(player, deck, slot, true);
+}
+
 // ----------------------------------------------------------------------------
 // Extension on PlayerDevelopmentData for deterministic, bulletproof point setting
 // ----------------------------------------------------------------------------
@@ -193,6 +204,18 @@ public class BuildPresetManager {
         return false;
     }
 
+    // A local snapshot can identify a particular roll. Imported IDs only identify a model.
+    private static func MatchesEquipped(player: ref<PlayerPuppet>, current: ItemID, target: ItemID, force: Bool) -> Bool {
+        if !ItemID.IsValid(current) || !ItemID.IsValid(target) { return false; }
+        let record: TweakDBID = ItemID.GetTDBID(target);
+        if record == ItemID.GetTDBID(current) {
+            return current == target || ItemID.IsQuery(target) || target == ItemID.FromTDBID(record)
+                || !GameInstance.GetTransactionSystem(player.GetGame()).HasItem(player, target);
+        }
+        if !IsDefined(TweakDBInterface.GetItemRecord(record)) { return false; }
+        return !force && BuildPresetManager.IsSameCyberware(current, target);
+    }
+
     // Resolves the best candidate ItemID in inventory for a target cyberware:
     // 1. If exact ItemID exists in inventory, returns it.
     // 2. Otherwise scans inventory for all items matching cyberware type,
@@ -211,6 +234,10 @@ public class BuildPresetManager {
         let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
         if !IsDefined(ts) {
             return targetItem;
+        }
+
+        if !IsDefined(TweakDBInterface.GetItemRecord(ItemID.GetTDBID(targetItem))) {
+            return ItemID.None();
         }
 
         // If exact saved instance is still in inventory, use it directly
@@ -331,7 +358,7 @@ public class BuildPresetManager {
     }
 
     public static func ResolveBestQuickhack(player: ref<PlayerPuppet>, targetTDBID: TweakDBID, itemList: array<wref<gameItemData>>) -> ItemID {
-        if !IsDefined(player) || !TDBID.IsValid(targetTDBID) {
+        if !IsDefined(player) || !TDBID.IsValid(targetTDBID) || !IsDefined(TweakDBInterface.GetItemRecord(targetTDBID)) {
             return ItemID.None();
         }
         let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
@@ -366,6 +393,29 @@ public class BuildPresetManager {
             }
         }
         return bestItem;
+    }
+
+    private static func RestoreProgram(player: ref<PlayerPuppet>, deckID: ItemID, slot: TweakDBID, wanted: TweakDBID, available: array<TweakDBID>, items: array<wref<gameItemData>>) -> Bool {
+        let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+        let deck: ref<gameItemData> = ts.GetItemData(player, deckID);
+        let mods: ref<ItemModificationSystem> = GameInstance.GetScriptableSystemsContainer(player.GetGame()).Get(n"ItemModificationSystem") as ItemModificationSystem;
+        if !IsDefined(deck) || !IsDefined(mods) { return false; }
+        if !TDBID.IsValid(wanted) {
+            if deck.HasPartInSlot(slot) { mods.CBMRemoveProgram(player, deckID, slot); }
+            return !deck.HasPartInSlot(slot);
+        }
+        let part: InnerItemData;
+        if deck.HasPartInSlot(slot) {
+            deck.GetItemPart(part, slot);
+            if ItemID.GetTDBID(InnerItemData.GetItemID(part)) == wanted { return true; }
+        } else if !ArrayContains(available, slot) {
+            return false;
+        }
+        let candidate: ItemID = BuildPresetManager.ResolveBestQuickhack(player, wanted, items);
+        if !ItemID.IsValid(candidate) || !ts.HasItem(player, candidate) { return false; }
+        if !mods.CBMInstallProgram(player, deckID, candidate, slot) || !deck.HasPartInSlot(slot) { return false; }
+        deck.GetItemPart(part, slot);
+        return ItemID.GetTDBID(InnerItemData.GetItemID(part)) == ItemID.GetTDBID(candidate);
     }
 
     // Resolves best weapon in inventory: exact match first, highest quality same model second
@@ -494,13 +544,15 @@ public class BuildPresetManager {
                     let qhSlots: array<TweakDBID> = BuildPresetManager.GetCyberdeckProgramSlots();
                     let partData: InnerItemData;
                     for qSlot in qhSlots {
+                        let program: TweakDBID = TDBID.None();
                         if osData.HasPartInSlot(qSlot) {
                             osData.GetItemPart(partData, qSlot);
                             let progID: ItemID = InnerItemData.GetItemID(partData);
                             if ItemID.IsValid(progID) {
-                                ArrayPush(preset.quickhacks, ItemID.GetTDBID(progID));
+                                program = ItemID.GetTDBID(progID);
                             }
                         }
+                        ArrayPush(preset.quickhacks, program);
                     }
                 }
             }
@@ -564,7 +616,7 @@ public class BuildPresetManager {
         return unspent + curSpent;
     }
 
-    public static func CalculatePerkPool(player: ref<PlayerPuppet>, statsSys: ref<StatsSystem>, devData: ref<PlayerDevelopmentData>) -> Int32 {
+    private static func PrimarySpent(devData: ref<PlayerDevelopmentData>) -> Int32 {
         let curSpent: Int32 = 0;
         let boughtPerks: array<SNewPerk> = devData.GetAllBoughtPerks();
         for perk in boughtPerks {
@@ -573,6 +625,11 @@ public class BuildPresetManager {
             }
         }
 
+        return curSpent;
+    }
+
+    public static func CalculatePerkPool(player: ref<PlayerPuppet>, statsSys: ref<StatsSystem>, devData: ref<PlayerDevelopmentData>) -> Int32 {
+        let curSpent: Int32 = BuildPresetManager.PrimarySpent(devData);
         let unspent: Int32 = devData.GetDevPoints(gamedataDevelopmentPointType.Primary);
         let pId: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
         let playerLevel: Int32 = Cast<Int32>(statsSys.GetStatValue(pId, gamedataStatType.Level));
@@ -654,6 +711,48 @@ public class BuildPresetManager {
     }
 
     // ------------------------------------------------------------------------
+    private static func ImplantCost(player: ref<PlayerPuppet>, data: ref<gameItemData>) -> Float {
+        if IsDefined(data) {
+            let requirements: array<SItemStackRequirementData> = RPGManager.GetEquipRequirements(player, data);
+            for requirement in requirements {
+                if Equals(requirement.statType, gamedataStatType.HumanityAvailable) {
+                    return requirement.requiredValue;
+                }
+            }
+        }
+        return 0.0;
+    }
+
+    // A null preset measures installed gear. Otherwise predict the items the loader will keep or equip.
+    private static func LoadoutCapacity(player: ref<PlayerPuppet>, preset: ref<BuildPreset>, force: Bool) -> Int32 {
+        let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+        let eq: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+        let inventory: array<wref<gameItemData>>;
+        if IsDefined(preset) { ts.GetItemList(player, inventory); }
+        let cost: Float = 0.0;
+        let areas: array<gamedataEquipmentArea> = BuildPresetManager.GetCyberwareAreas();
+        for area in areas {
+            let slots: Int32 = BuildPresetManager.GetMaxSlotsForArea(eq, area);
+            let index: Int32 = 0;
+            while index < slots {
+                let current: ItemID = eq.GetItemInEquipSlot(area, index);
+                let target: ItemID = IsDefined(preset) ? preset.GetCyberwareItem(area, index) : current;
+                index += 1;
+                if ItemID.IsValid(target) {
+                    let planned: ItemID = current;
+                    if IsDefined(preset) && !BuildPresetManager.MatchesEquipped(player, current, target, force) {
+                        let resolved: ItemID = BuildPresetManager.ResolveBestCyberware(player, target, inventory);
+                        if ItemID.IsValid(resolved) && ts.HasItem(player, resolved) { planned = resolved; }
+                    }
+                    if ItemID.IsValid(planned) {
+                        cost += BuildPresetManager.ImplantCost(player, ts.GetItemData(player, planned));
+                    }
+                }
+            }
+        }
+        return CeilF(cost);
+    }
+
     // AUDIT: Pre-Load audit calculating exact point deltas, capacity, and missing items
     // ------------------------------------------------------------------------
     public static func AuditPreset(player: ref<PlayerPuppet>, preset: ref<BuildPreset>) -> ref<BuildPresetAudit> {
@@ -702,7 +801,7 @@ public class BuildPresetManager {
         }
 
         // 4. Audit Cyberware Capacity & Edgerunner
-        audit.requiredCapacity = preset.cyberwareCapacity;
+        audit.requiredCapacity = BuildPresetManager.LoadoutCapacity(player, preset, false);
         audit.currentCapacity = Cast<Int32>(statsSys.GetStatValue(pId, gamedataStatType.Humanity));
         audit.hasEdgerunner = BuildPresetManager.PresetHasEdgerunner(preset);
         audit.effectiveCeiling = audit.currentCapacity + (audit.hasEdgerunner ? 50 : 0);
@@ -722,7 +821,7 @@ public class BuildPresetManager {
 
         for cw in preset.cyberware {
             let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, cw.itemID, invItems);
-            if ts.HasItem(player, realTargetID) {
+            if ItemID.IsValid(realTargetID) && ts.HasItem(player, realTargetID) {
                 audit.ownedCyberware += 1;
             } else {
                 audit.missingCyberwareCount += 1;
@@ -762,7 +861,7 @@ public class BuildPresetManager {
 
         // 7. Audit Quickhacks
         audit.hasQuickhacks = preset.HasQuickhacks();
-        audit.totalQuickhacks = ArraySize(preset.quickhacks);
+        audit.totalQuickhacks = preset.QuickhackCount();
         audit.readyQuickhacks = 0;
         audit.fallbackQuickhacks = 0;
         audit.missingQuickhacksCount = 0;
@@ -772,16 +871,18 @@ public class BuildPresetManager {
 
         if audit.hasQuickhacks && audit.isDeckEquipped {
             for qhTDBID in preset.quickhacks {
-                let exactID: ItemID = ItemID.FromTDBID(qhTDBID);
-                if ts.HasItem(player, exactID) {
-                    audit.readyQuickhacks += 1;
-                } else {
-                    let bestFallback: ItemID = BuildPresetManager.ResolveBestQuickhack(player, qhTDBID, invItems);
-                    if ItemID.IsValid(bestFallback) && ts.HasItem(player, bestFallback) {
-                        audit.fallbackQuickhacks += 1;
+                if TDBID.IsValid(qhTDBID) {
+                    let exactID: ItemID = ItemID.FromTDBID(qhTDBID);
+                    if ts.HasItem(player, exactID) {
+                        audit.readyQuickhacks += 1;
                     } else {
-                        audit.missingQuickhacksCount += 1;
-                        ArrayPush(audit.missingQuickhacksNames, BuildPresetManager.GetItemDisplayName(qhTDBID));
+                        let bestFallback: ItemID = BuildPresetManager.ResolveBestQuickhack(player, qhTDBID, invItems);
+                        if ItemID.IsValid(bestFallback) && ts.HasItem(player, bestFallback) {
+                            audit.fallbackQuickhacks += 1;
+                        } else {
+                            audit.missingQuickhacksCount += 1;
+                            ArrayPush(audit.missingQuickhacksNames, BuildPresetManager.GetItemDisplayName(qhTDBID));
+                        }
                     }
                 }
             }
@@ -814,11 +915,9 @@ public class BuildPresetManager {
             return;
         }
 
-        let statsSys: ref<StatsSystem> = GameInstance.GetStatsSystem(player.GetGame());
         let devData: ref<PlayerDevelopmentData> = PlayerDevelopmentSystem.GetData(player);
         let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
         let eqData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
-        let pId: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
 
         // 1. Auto-grant missing Attribute Points
         if audit.missingAttr > 0 {
@@ -856,24 +955,17 @@ public class BuildPresetManager {
             devData.SetDevPointsExact(gamedataDevelopmentPointType.Espionage, curUnspentRelic + audit.missingRelic, curSpentRelic);
         }
 
-        // 4. Auto-grant missing Cyberware Capacity (permanent additive Humanity modifier)
-        if audit.missingCapacity > 0 {
-            let modifier: ref<gameConstantStatModifierData> = new gameConstantStatModifierData();
-            modifier.modifierType = gameStatModifierType.Additive;
-            modifier.statType = gamedataStatType.Humanity;
-            modifier.value = Cast<Float>(audit.missingCapacity);
-            statsSys.AddSavedModifier(pId, modifier);
-        }
-
-        // 5. Auto-spawn exact-tier missing Cyberware items into player inventory
+        // 4. Auto-spawn exact-tier missing Cyberware items into player inventory
         for cw in preset.cyberware {
             let tdbid: TweakDBID = ItemID.GetTDBID(cw.itemID);
-            if TDBID.IsValid(tdbid) && !IsDefined(ts.GetItemDataByTDBID(player, tdbid)) {
+            if TDBID.IsValid(tdbid) && IsDefined(TweakDBInterface.GetItemRecord(tdbid))
+                && cw.slotIndex < BuildPresetManager.GetMaxSlotsForArea(eqData, cw.area)
+                && !IsDefined(ts.GetItemDataByTDBID(player, tdbid)) {
                 ts.GiveItemByTDBID(player, tdbid, 1);
             }
         }
 
-        // 6. Auto-spawn missing Weapons into player inventory
+        // 5. Auto-spawn missing Weapons into player inventory
         let invItems: array<wref<gameItemData>>;
         ts.GetItemList(player, invItems);
         if preset.HasWeapons() {
@@ -885,16 +977,16 @@ public class BuildPresetManager {
             }
         }
 
-        // 7. Auto-spawn exact-tier missing Quickhacks into player inventory
+        // 6. Auto-spawn exact-tier missing Quickhacks into player inventory
         if preset.HasQuickhacks() {
             for qh in preset.quickhacks {
-                if TDBID.IsValid(qh) && !IsDefined(ts.GetItemDataByTDBID(player, qh)) {
+                if TDBID.IsValid(qh) && IsDefined(TweakDBInterface.GetItemRecord(qh)) && !IsDefined(ts.GetItemDataByTDBID(player, qh)) {
                     ts.GiveItemByTDBID(player, qh, 1);
                 }
             }
         }
 
-        // 8. Auto-spawn missing Quickslots (consumables / gadgets) into player inventory
+        // 7. Auto-spawn missing Quickslots (consumables / gadgets) into player inventory
         if preset.HasQuickslots() {
             for pq in preset.quickslots {
                 let resolvedQ: ItemID = BuildPresetManager.ResolveBestWeapon(player, pq.itemID, invItems);
@@ -909,7 +1001,9 @@ public class BuildPresetManager {
     // RESTORE: Deterministic Clean-Sheet Injection
     // Returns:
     //  1 = Success (Full load: attributes, perks, all cyberware)
-    //  2 = Partial Success (Attributes & perks loaded; missing cyberware skipped)
+    //  2 = Partial success (perks or equipment skipped)
+    //  3 = Partial success (quickhack layout incomplete)
+    // -4 = Failed: Insufficient cyberware capacity
     // -1 = Failed: Insufficient Attribute Points
     // -2 = Failed: Insufficient Perk Points
     // -3 = Failed: Insufficient Relic Points
@@ -928,13 +1022,8 @@ public class BuildPresetManager {
             return 0;
         }
 
-        // Step 0: Pre-Load Audit (use precomputed audit if provided to avoid duplicate inventory scans)
-        let audit: ref<BuildPresetAudit>;
-        if IsDefined(preAudit) {
-            audit = preAudit;
-        } else {
-            audit = BuildPresetManager.AuditPreset(player, preset);
-        }
+        // Recheck inventory and point pools at confirmation, even if the UI has an older audit.
+        let audit: ref<BuildPresetAudit> = BuildPresetManager.AuditPreset(player, preset);
 
         if forceLoad {
             // Force Load ("The Adder"): auto-grant all missing points, capacity, and items
@@ -942,6 +1031,7 @@ public class BuildPresetManager {
         } else {
             // Standard Load: must satisfy RPG progression rules
             let valResult: Int32 = BuildPresetManager.ValidatePreset(player, preset);
+            if audit.missingCapacity > 0 { return -4; }
             if valResult != 1 {
                 return valResult;
             }
@@ -980,10 +1070,10 @@ public class BuildPresetManager {
                 if !ItemID.IsValid(targetItem) {
                     shouldUnequip = ItemID.IsValid(currentItem);
                 } else {
-                    let sameItem: Bool = forceLoad ? (ItemID.GetTDBID(currentItem) == ItemID.GetTDBID(targetItem)) : BuildPresetManager.IsSameCyberware(currentItem, targetItem);
+                    let sameItem: Bool = BuildPresetManager.MatchesEquipped(player, currentItem, targetItem, forceLoad);
                     if !sameItem && ItemID.IsValid(currentItem) {
                         let candidateID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
-                        shouldUnequip = ts.HasItem(player, candidateID);
+                        shouldUnequip = ItemID.IsValid(candidateID) && ts.HasItem(player, candidateID);
                     }
                 }
 
@@ -1040,7 +1130,11 @@ public class BuildPresetManager {
         }
 
         // Deterministically assign exact perk points
-        let neededPerks: Int32 = preset.GetTotalRequiredPerkPoints();
+        let neededPerks: Int32 = BuildPresetManager.PrimarySpent(devData);
+        let partialPerks: Bool = neededPerks != preset.GetTotalRequiredPerkPoints();
+        for requested in preset.perks {
+            if devData.GetBoughtPerkLevel(requested.type) != requested.currLevel { partialPerks = true; }
+        }
         let remainingPerks: Int32 = totalPerkPool - neededPerks;
         if remainingPerks < 0 { remainingPerks = 0; }
         devData.SetDevPointsExact(gamedataDevelopmentPointType.Primary, remainingPerks, neededPerks);
@@ -1075,7 +1169,11 @@ public class BuildPresetManager {
             }
 
             // Deterministically assign exact Relic points
-            let neededRelic: Int32 = preset.GetTotalRequiredRelicPoints();
+            let neededRelic: Int32 = devData.GetTotalSpentRelicPoints();
+            if neededRelic != preset.GetTotalRequiredRelicPoints() { partialPerks = true; }
+            for requested in preset.relicPerks {
+                if devData.GetBoughtPerkLevel(requested.type) != requested.currLevel { partialPerks = true; }
+            }
             let remainingRelic: Int32 = totalRelicPool - neededRelic;
             if remainingRelic < 0 { remainingRelic = 0; }
             devData.SetDevPointsExact(gamedataDevelopmentPointType.Espionage, remainingRelic, neededRelic);
@@ -1089,9 +1187,30 @@ public class BuildPresetManager {
         }
 
         // ====================================================================
+        // Allow the planned loadout temporarily. Only commit the cost of installed gear.
+        let provisional: ref<gameConstantStatModifierData>;
+        let missingCWCount: Int32 = audit.missingSlotsCount;
+        let ceiling: Int32 = 0;
+        if forceLoad {
+            let required: Int32 = BuildPresetManager.LoadoutCapacity(player, preset, true);
+            ceiling = Cast<Int32>(statsSys.GetStatValue(pId, gamedataStatType.Humanity));
+            if devData.GetBoughtPerkLevel(gamedataNewPerkType.Tech_Master_Perk_3) > 0 {
+                ceiling += 50;
+            }
+            if required > ceiling {
+                provisional = new gameConstantStatModifierData();
+                provisional.modifierType = gameStatModifierType.Additive;
+                provisional.statType = gamedataStatType.Humanity;
+                provisional.value = Cast<Float>(required - ceiling);
+                if !statsSys.AddModifier(pId, provisional) {
+                    provisional = null;
+                    missingCWCount += 1;
+                }
+            }
+        }
+
         // PHASE 4B: EQUIP TARGET CYBERWARE (leave matching items untouched)
         // ====================================================================
-        let missingCWCount: Int32 = 0;
         ArrayClear(invItems);
         ts.GetItemList(player, invItems);
         for area in cwAreas {
@@ -1101,10 +1220,10 @@ public class BuildPresetManager {
                 let currentItem: ItemID = eqData.GetItemInEquipSlot(area, s);
                 let targetItem: ItemID = preset.GetCyberwareItem(area, s);
 
-                let sameItem: Bool = forceLoad ? (ItemID.GetTDBID(currentItem) == ItemID.GetTDBID(targetItem)) : BuildPresetManager.IsSameCyberware(currentItem, targetItem);
+                let sameItem: Bool = BuildPresetManager.MatchesEquipped(player, currentItem, targetItem, forceLoad);
                 if ItemID.IsValid(targetItem) && !sameItem {
                     let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, targetItem, invItems);
-                    if ts.HasItem(player, realTargetID) {
+                    if ItemID.IsValid(realTargetID) && ts.HasItem(player, realTargetID) {
                         let equipReq = new EquipRequest();
                         equipReq.addToInventory = false;
                         equipReq.itemID = realTargetID;
@@ -1140,40 +1259,54 @@ public class BuildPresetManager {
         }
 
         // ====================================================================
-        // PHASE 5: CYBERDECK QUICKHACKS (Non-destructive: skip slot if not owned)
-        // ====================================================================
+        if IsDefined(provisional) {
+            let deficit: Int32 = BuildPresetManager.LoadoutCapacity(player, null, false) - ceiling;
+            if !statsSys.RemoveModifier(pId, provisional) {
+                missingCWCount += 1;
+            } else if deficit > 0 {
+                let permanent: ref<gameConstantStatModifierData> = new gameConstantStatModifierData();
+                permanent.modifierType = gameStatModifierType.Additive;
+                permanent.statType = gamedataStatType.Humanity;
+                permanent.value = MinF(provisional.value, Cast<Float>(deficit));
+                if !statsSys.AddSavedModifier(pId, permanent) { missingCWCount += 1; }
+            }
+        }
+
+        // PHASE 5: A missing deck or rejected installation must not report success.
         let missingQHCount: Int32 = 0;
         if preset.HasQuickhacks() {
             let activeOS: ItemID = BuildPresetManager.GetEquippedCyberdeck(eqData, ts, player);
-            if ItemID.IsValid(activeOS) {
-                let qhSlots: array<TweakDBID> = BuildPresetManager.GetCyberdeckProgramSlots();
-                let itemModSys: ref<ItemModificationSystem> = GameInstance.GetScriptableSystemsContainer(player.GetGame()).Get(n"ItemModificationSystem") as ItemModificationSystem;
-                let targetCount: Int32 = ArraySize(preset.quickhacks);
-
-                    let qhIdx: Int32 = 0;
-                    while qhIdx < targetCount && qhIdx < ArraySize(qhSlots) {
-                        let targetTDBID: TweakDBID = preset.quickhacks[qhIdx];
-                        let candidateID: ItemID = BuildPresetManager.ResolveBestQuickhack(player, targetTDBID, invItems);
-
-                        if !ItemID.IsValid(candidateID) && forceLoad {
-                            ts.GiveItemByTDBID(player, targetTDBID, 1);
-                            candidateID = ItemID.FromTDBID(targetTDBID);
-                        }
-
-                        if ItemID.IsValid(candidateID) && ts.HasItem(player, candidateID) {
-                            let slotID: TweakDBID = qhSlots[qhIdx];
-                            if IsDefined(itemModSys) {
-                                let installReq: ref<InstallItemPart> = new InstallItemPart();
-                                installReq.Set(player, activeOS, candidateID, slotID);
-                                itemModSys.QueueRequest(installReq);
-                            }
-                            ts.ForcePartInSlot(player, activeOS, candidateID, slotID);
-                        } else {
-                            // Candidate not found in inventory: DO NOTHING! Leave slot untouched!
+            if !ItemID.IsValid(activeOS) {
+                missingQHCount = 1;
+            } else {
+                let slots: array<TweakDBID> = BuildPresetManager.GetCyberdeckProgramSlots();
+                let available: array<TweakDBID>;
+                ts.GetAvailableSlotsOnItem(player, activeOS, available);
+                let q: Int32 = 0;
+                for wanted in preset.quickhacks {
+                    q += 1;
+                    if q > ArraySize(slots) || !BuildPresetManager.RestoreProgram(player, activeOS, slots[q - 1], wanted, available, invItems) {
+                        missingQHCount += 1;
+                    }
+                }
+                // Installing another tier of a spell can remove a previously installed program.
+                let deck: ref<gameItemData> = ts.GetItemData(player, activeOS);
+                q = 0;
+                while missingQHCount == 0 && q < ArraySize(preset.quickhacks) {
+                    let expected: TweakDBID = preset.quickhacks[q];
+                    if !IsDefined(deck) || NotEquals(deck.HasPartInSlot(slots[q]), TDBID.IsValid(expected)) {
+                        missingQHCount += 1;
+                    } else if TDBID.IsValid(expected) {
+                        let part: InnerItemData;
+                        deck.GetItemPart(part, slots[q]);
+                        let actual: TweakDBID = ItemID.GetTDBID(InnerItemData.GetItemID(part));
+                        if actual != expected && (!IsNameValid(BuildPresetManager.GetQuickhackShardType(expected))
+                            || NotEquals(BuildPresetManager.GetQuickhackShardType(actual), BuildPresetManager.GetQuickhackShardType(expected))) {
                             missingQHCount += 1;
                         }
-                        qhIdx += 1;
                     }
+                    q += 1;
+                }
             }
         }
 
@@ -1236,8 +1369,12 @@ public class BuildPresetManager {
 
         // Feedback & Confirmation
         GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
-        if missingCWCount > 0 || missingWCount > 0 || missingQHCount > 0 {
-            player.SetWarningMessage("Build Preset loaded! (Some unowned items skipped)", SimpleMessageType.Neutral);
+        if missingQHCount > 0 {
+            player.SetWarningMessage("Partial load: check your cyberdeck. Quickhack layout incomplete.", SimpleMessageType.Neutral);
+            return 3;
+        }
+        if partialPerks || missingCWCount > 0 || missingWCount > 0 {
+            player.SetWarningMessage("Build Preset loaded! (Some perks or equipment skipped)", SimpleMessageType.Neutral);
             return 2;
         }
 

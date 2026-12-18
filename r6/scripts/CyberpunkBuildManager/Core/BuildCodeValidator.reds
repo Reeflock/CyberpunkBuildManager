@@ -420,13 +420,13 @@ public class BuildCodeValidator {
                 let tdbid: TweakDBID = TDBID.FromNumber(hashNum);
                 let itemRec: ref<Item_Record> = TweakDBInterface.GetItemRecord(tdbid);
 
-                if IsDefined(itemRec) {
-                    let cwItem: ref<PresetCyberwareItem> = new PresetCyberwareItem();
-                    cwItem.area = IntEnum<gamedataEquipmentArea>(areaInt);
-                    cwItem.slotIndex = slotInt;
-                    cwItem.itemID = ItemID.FromTDBID(tdbid);
-                    ArrayPush(candidate.cyberware, cwItem);
-                } else {
+                // Keep unavailable records as slot placeholders so load can skip them.
+                let cwItem: ref<PresetCyberwareItem> = new PresetCyberwareItem();
+                cwItem.area = IntEnum<gamedataEquipmentArea>(areaInt);
+                cwItem.slotIndex = slotInt;
+                cwItem.itemID = ItemID.FromTDBID(tdbid);
+                ArrayPush(candidate.cyberware, cwItem);
+                if !IsDefined(itemRec) {
                     missingItems += 1;
                     ArrayPush(missingNames, "Cyberware (Hash " + BuildCodeCodec.Uint64ToHex(hashNum) + ")");
                 }
@@ -489,11 +489,8 @@ public class BuildCodeValidator {
             while qhIdx < qhCount && ptr + 8 <= actualLen {
                 let qhHash: Uint64 = BuildCodeValidator.ReadUint64Bytes(bytes, ptr); ptr += 8;
                 let qhTdbid: TweakDBID = TDBID.FromNumber(qhHash);
-                let qhRec: ref<Item_Record> = TweakDBInterface.GetItemRecord(qhTdbid);
-
-                if IsDefined(qhRec) {
-                    ArrayPush(candidate.quickhacks, qhTdbid);
-                } else {
+                ArrayPush(candidate.quickhacks, qhTdbid);
+                if TDBID.IsValid(qhTdbid) && !IsDefined(TweakDBInterface.GetItemRecord(qhTdbid)) {
                     missingItems += 1;
                     ArrayPush(missingNames, "Quickhack (Hash " + BuildCodeCodec.Uint64ToHex(qhHash) + ")");
                 }
