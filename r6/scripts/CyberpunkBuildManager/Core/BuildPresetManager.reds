@@ -459,9 +459,15 @@ public class BuildPresetManager {
             while s < slotCount {
                 let equippedItem: ItemID = eqData.GetItemInEquipSlot(area, s);
                 if ItemID.IsValid(equippedItem) {
-                    if Equals(area, gamedataEquipmentArea.MusculoskeletalSystemCW) {
+                    let sideUpgrade: ref<Item_Record>;
+                    if Equals(area, gamedataEquipmentArea.MusculoskeletalSystemCW)
+                        && !RPGManager.CyberwareHasSideUpgrade(equippedItem, sideUpgrade) {
+                        // The game's reverse lookup can also return a different implant
+                        // with the same type, quality and stat shard (Rara Avis / Para Bellum).
                         let origItem: ItemID = eqData.GetOriginalItemIDFromSideUpgrade(equippedItem);
-                        if ItemID.IsValid(origItem) {
+                        if ItemID.IsValid(origItem)
+                            && RPGManager.CyberwareHasSideUpgrade(origItem, sideUpgrade)
+                            && sideUpgrade.GetID() == ItemID.GetTDBID(equippedItem) {
                             equippedItem = origItem;
                         }
                     }
