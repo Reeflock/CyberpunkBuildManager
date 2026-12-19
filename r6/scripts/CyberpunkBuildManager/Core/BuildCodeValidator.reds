@@ -43,11 +43,21 @@ public class BuildCodeValidator {
     // Input Sanitization: Strip whitespace, newlines, and markdown backticks
     // ------------------------------------------------------------------------
     public static func SanitizeInput(raw: String) -> String {
-        let clean: String = StrReplace(raw, "`", "");
-        clean = StrReplace(clean, "\r", "");
-        clean = StrReplace(clean, "\n", "");
-        clean = StrReplace(clean, "\t", "");
-        clean = StrReplace(clean, " ", "");
+        // Strip every occurrence, including repeated delimiters in fenced pastes.
+        let clean: String = BuildCodeValidator.StripAll(raw, "`");
+        clean = BuildCodeValidator.StripAll(clean, "\r");
+        clean = BuildCodeValidator.StripAll(clean, "\n");
+        clean = BuildCodeValidator.StripAll(clean, "\t");
+        clean = BuildCodeValidator.StripAll(clean, " ");
+        return clean;
+    }
+
+    private static func StripAll(raw: String, separator: String) -> String {
+        if StrFindFirst(raw, separator) < 0 { return raw; }
+        let clean: String = "";
+        for part in StrSplit(raw, separator) {
+            clean += part;
+        }
         return clean;
     }
 

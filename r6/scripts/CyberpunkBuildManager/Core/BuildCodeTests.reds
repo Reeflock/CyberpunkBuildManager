@@ -198,12 +198,13 @@ public class BuildCodeTestSuite {
         return true;
     }
 
-    // Case 4: Forgiving paste (backticks, quotes, newlines, and surrounding spaces)
+    // Case 4: Forgiving paste (backticks, newlines, and surrounding spaces)
     private static func TestForgivingPaste() -> Bool {
         let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
         let packed: String = preset.ExportToBuildCode();
 
-        // Wrap in Discord-style markdown: ` ` `\n<code\n` ` `
+        let fenced: String = "```\r\n\t" + packed + "\n\r\n```";
+        if NotEquals(BuildCodeValidator.SanitizeInput(fenced), packed) { return false; }
         let wrapped: String = "  \n`" + packed + "` \r\n";
 
         let result: ref<BuildImportResult> = BuildCodeValidator.ValidateAndParse(wrapped);
