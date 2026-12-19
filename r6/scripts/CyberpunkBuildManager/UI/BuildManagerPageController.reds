@@ -933,7 +933,7 @@ public class BuildManagerPageController extends inkCustomController {
         let row: ref<inkCanvas> = BuildWidgets.Panel(this.m_renderView.content, 0.0, 0.0, width + 310.0, 48.0);
         BuildWidgets.Label(row, StrUpper(title), 32, n"MainColors.White", 0.0, 0.0, true);
         BuildWidgets.Rect(row, 204.0, 15.0, width, 18.0, HDRColor(0.14, 0.10, 0.12, 1.0));
-        BuildWidgets.Rect(row, 204.0, 15.0, width * ClampF(Cast<Float>(saved) / 20.0, 0.0, 1.0), 18.0, HDRColor(1.0, 0.07, 0.09, 1.0));
+        BuildWidgets.Rect(row, 204.0, 15.0, width * ClampF(Cast<Float>(saved) / 20.0, 0.0, 1.0), 18.0, HDRColor(0.61, 0.13, 0.15, 0.90));
         BuildWidgets.Label(row, ToString(saved), 34, n"MainColors.White", width + 232.0, 0.0);
         if this.m_compare && saved != current { this.ValueLine(title, saved, current); }
     }

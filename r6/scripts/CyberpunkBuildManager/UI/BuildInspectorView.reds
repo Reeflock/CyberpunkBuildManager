@@ -21,6 +21,7 @@ public class BuildInspectorView extends IScriptable {
     public let actions: ref<CompactButton>;
     public let load: ref<CompactButton>;
     public let back: ref<CompactButton>;
+    private let metadata: wref<inkHorizontalPanel>;
     private let dialog: wref<inkCanvas>;
     private let wrapper: wref<inkCanvas>;
     private let viewport: wref<inkScrollArea>;
@@ -49,14 +50,22 @@ public class BuildInspectorView extends IScriptable {
         this.dialog = box;
         box.SetRenderTransformPivot(Vector2(0.5, 0.5));
         let red: HDRColor = HDRColor(0.78, 0.09, 0.11, 0.68);
-        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 1460.0, HDRColor(0.015, 0.004, 0.011, 1.0));
+        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 1460.0, HDRColor(0.018, 0.005, 0.012, 0.93));
         BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 172.0, HDRColor(0.13, 0.013, 0.023, 0.55));
-        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 3.0, red);
-        BuildWidgets.Rect(box, 0.0, 1457.0, 2040.0, 3.0, red);
-        BuildWidgets.Rect(box, 72.0, 54.0, 12.0, 78.0, HDRColor(1.0, 0.83, 0.0, 1.0));
-        this.title = BuildWidgets.Label(box, "", 58, n"MainColors.White", 110.0, 46.0);
-        this.mode = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1300.0, 65.0);
-        this.status = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1620.0, 65.0);
+        let border: HDRColor = HDRColor(0.76, 0.13, 0.15, 0.90);
+        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 4.0, border);
+        BuildWidgets.Rect(box, 0.0, 1456.0, 2040.0, 4.0, border);
+        BuildWidgets.Rect(box, 0.0, 4.0, 4.0, 1452.0, border);
+        BuildWidgets.Rect(box, 2036.0, 4.0, 4.0, 1452.0, border);
+        BuildWidgets.Rect(box, 72.0, 38.0, 10.0, 96.0, HDRColor(1.0, 0.83, 0.0, 1.0));
+        this.title = BuildWidgets.Label(box, "", 56, n"MainColors.White", 110.0, 20.0);
+        let tags: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        BuildWidgets.Place(tags, 110.0, 94.0);
+        tags.SetChildMargin(inkMargin(0.0, 0.0, 28.0, 0.0));
+        tags.Reparent(box);
+        this.metadata = tags;
+        this.mode = BuildWidgets.Label(box, "", 34, n"MainColors.Grey", 1630.0, 32.0);
+        this.status = BuildWidgets.Label(box, "", 40, n"MainColors.Yellow", 1630.0, 82.0);
         BuildWidgets.Rect(box, 66.0, 172.0, 1900.0, 2.0, red);
         this.CreateTabs(BuildWidgets.Panel(box, 76.0, 212.0, 1320.0, 96.0), page);
         this.compare = CompactButton.Action(BuildWidgets.Panel(box, 1490.0, 220.0, 460.0, 80.0), "COMPARE OFF", 460.0, page, n"OnCompareClicked");
@@ -199,7 +208,25 @@ public class BuildInspectorView extends IScriptable {
         if StrLen(name) > 21 && !this.wide { name = StrLeft(name, 18) + "..."; }
         if this.wide {
             this.title.SetText(StrUpper(StrLeft(name, 28)));
-            this.mode.SetText(saved ? (globalView ? "GLOBAL /" : "THIS SAVE /") : "EQUIPPED");
+            this.mode.SetText(saved ? (globalView ? "GLOBAL" : "THIS SAVE") : "EQUIPPED");
+            this.metadata.RemoveAllChildren();
+            if saved && StrLen(record.GetTimestamp()) > 0 {
+                BuildWidgets.Label(this.metadata, StrLeft(record.GetTimestamp(), 22), 34, n"MainColors.Blue", 0.0, 0.0);
+            }
+            if record.HasExpandedSlots() {
+                let badge: ref<inkText> = BuildWidgets.Label(this.metadata, "[ MODDED ]", 32, n"MainColors.Blue", 0.0, 0.0);
+                badge.UnbindProperty(n"tintColor");
+                badge.SetTintColor(HDRColor(0.05, 1.0, 0.65, 1.0));
+            }
+            if saved && record.pinned {
+                BuildWidgets.Label(this.metadata, "[ PINNED ]", 32, n"MainColors.Yellow", 0.0, 0.0);
+            }
+            if active != 0 && record.maxCyberwareCapacity > 0 {
+                BuildWidgets.Label(this.metadata, record.GetCapacityText(), 32, n"MainColors.Yellow", 0.0, 0.0);
+            }
+            let hasTags: Bool = this.metadata.GetNumChildren() > 0;
+            BuildWidgets.Place(this.title, 110.0, hasTags ? 20.0 : 46.0);
+            BuildWidgets.Place(this.mode, 1630.0, saved ? 32.0 : 65.0);
             this.load.SetVisible(saved);
             this.pin.SetVisible(saved);
             this.actions.SetVisible(saved);
