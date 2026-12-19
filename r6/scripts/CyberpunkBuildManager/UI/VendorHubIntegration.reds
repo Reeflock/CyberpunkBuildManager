@@ -132,7 +132,7 @@ protected cb func OnValueChanged(controller: wref<inkRadioGroupController>, sele
 
     // Hide BUILDS page when switching to standard vendor tabs
     if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
-        this.m_buildManagerPage.HideModal();
+        this.m_buildManagerPage.LeavePage();
         this.m_buildManagerPage.GetRootWidget().SetVisible(false);
     }
 

@@ -84,6 +84,10 @@ public class PresetListItemController extends inkCustomController {
         if IsDefined(this.m_parent) { this.m_parent.ActivateRow(this, this.m_preset, this.m_isGlobal, 2); }
     }
 
+    public func ActionWidget(more: Bool) -> wref<inkWidget> {
+        return more ? this.m_actions.GetRootWidget() : this.m_load.GetRootWidget();
+    }
+
     public func SetSelected(selected: Bool) {
         this.m_bg.SetTintColor(selected ? HDRColor(0.0, 0.15, 0.19, 0.78) : HDRColor(0.0, 0.0, 0.0, 0.72));
         this.m_border.SetTintColor(selected ? HDRColor(0.0, 1.0, 1.0, 1.0) :

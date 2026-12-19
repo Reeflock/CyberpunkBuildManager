@@ -56,11 +56,60 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_renderView: ref<BuildInspectorView>;
     private let m_pageBg: wref<inkRectangle>;
 
+    private let m_returnFocus: wref<inkWidget>;
+    private let m_main: wref<inkCanvas>;
+    private let m_overwrite: ref<CompactButton>;
     private let m_compare: Bool;
+
+    private func RestoreFocus() {
+        let target: wref<inkWidget> = this.m_returnFocus;
+        if !IsDefined(target) {
+            if this.m_expanded.overlay.IsVisible() {
+                target = this.m_expanded.tabs[this.m_inspectorActiveTab].GetRootWidget();
+            } else if IsDefined(this.m_selectedCard) {
+                target = this.m_selectedCard.ActionWidget(true);
+            } else {
+                target = this.m_snapshotBtn.GetRootWidget();
+            }
+        }
+        GameInstance.GetInkSystem().SetFocus(target);
+        this.m_returnFocus = null;
+    }
+
+    private func SyncLayers() {
+        let popup: Bool = this.IsModalOpen() || this.m_more.IsVisible();
+        this.m_main.SetInteractive(!popup && !this.m_expanded.overlay.IsVisible());
+        this.m_expanded.overlay.SetInteractive(!popup && this.m_expanded.overlay.IsVisible());
+    }
+
+    public func LeavePage() {
+        if this.m_search.IsFocused() || this.m_modalInput.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); }
+        this.HideModal();
+        this.m_more.SetVisible(false);
+        this.m_expanded.overlay.SetVisible(false);
+        this.m_returnFocus = null;
+        this.m_inspectorActiveTab = 0;
+        this.m_inspectedPreset = null;
+        this.m_selectedCard = null;
+        this.m_previewRecord = null;
+        this.m_compare = false;
+        this.m_statusText.SetVisible(false);
+        ArrayClear(this.m_positions);
+        this.SyncLayers();
+    }
+
+    private func DismissMore() {
+        this.m_more.SetVisible(false);
+        this.SyncLayers();
+        this.RestoreFocus();
+    }
+
     protected cb func OnExpandClicked(widget: wref<inkWidget>) {
         if this.m_expanded.overlay.IsVisible() || this.IsModalOpen() { return; }
         this.RefreshInspector();
         this.m_expanded.overlay.SetVisible(true);
+        this.SyncLayers();
+        GameInstance.GetInkSystem().SetFocus(this.m_expanded.tabs[this.m_inspectorActiveTab].GetRootWidget());
         this.RenderInspector(this.m_expanded, PlayerDevelopmentSystem.GetData(this.GetPlayer()));
     }
 
@@ -72,6 +121,8 @@ public class BuildManagerPageController extends inkCustomController {
         if this.m_expanded.overlay.IsVisible() {
             this.RefreshInspector();
             this.m_expanded.overlay.SetVisible(false);
+            this.SyncLayers();
+            GameInstance.GetInkSystem().SetFocus(this.m_compact.expand.GetRootWidget());
         }
     }
 
@@ -90,6 +141,7 @@ public class BuildManagerPageController extends inkCustomController {
     public func ActivateRow(card: ref<PresetListItemController>, record: ref<BuildPreset>, globalView: Bool, action: Int32) {
         if this.IsModalOpen() || this.m_expanded.overlay.IsVisible() || this.m_more.IsVisible() || !ArrayContains(this.m_cards, card) || this.Resolve(record, globalView) < 0 { return; }
         if action == 0 || NotEquals(card, this.m_selectedCard) { this.OnPresetCardSelected(record, card); }
+        if action > 0 { this.m_returnFocus = card.ActionWidget(action == 2); }
         if action == 1 { this.OnPresetLoadRequested(record); }
         if action == 2 {
             let offset: Float = this.m_scrollController.GetScrollPosition() * MaxF(0.0, Cast<Float>(ArraySize(this.m_cards)) * 240.0 - 1450.0);
@@ -104,16 +156,19 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_menuPin.SetText(this.m_inspectedPreset.pinned ? "UNPIN" : "PIN");
         BuildWidgets.Place(this.m_menuBox, x, y);
         this.m_more.SetVisible(true);
+        this.SyncLayers();
+        GameInstance.GetInkSystem().SetFocus(includePin ? this.m_menuPin.GetRootWidget() : this.m_overwrite.GetRootWidget());
     }
 
     protected cb func OnMoreClicked(widget: wref<inkWidget>) {
+        this.m_returnFocus = this.m_expanded.actions.GetRootWidget();
         this.ShowMore(1590.0, 870.0, false);
     }
 
     protected cb func OnDismissMore(evt: ref<inkPointerEvent>) {
         if !evt.IsHandled() && evt.IsAction(n"click") {
             evt.Handle();
-            this.m_more.SetVisible(false);
+            this.DismissMore();
         }
     }
 
@@ -123,7 +178,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     protected cb func OnTransferClicked(widget: wref<inkWidget>) {
-        this.m_more.SetVisible(false);
+        if this.m_more.IsVisible() { this.DismissMore(); }
         let i: Int32 = this.SelectedIndex();
         if i >= 0 {
             if this.m_isGlobalView { this.OnPresetCopyRequested(i); } else { this.OnPresetExportRequested(i); }
@@ -140,15 +195,19 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     public func CloseLayer() -> Bool {
-        if this.IsModalOpen() { this.HideModal(); return true; }
+        if this.IsModalOpen() {
+            if this.m_modalInput.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); }
+            else { this.OnModalCancelClicked(null); }
+            return true;
+        }
         if this.m_search.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); return true; }
-        if this.m_more.IsVisible() { this.m_more.SetVisible(false); return true; }
+        if this.m_more.IsVisible() { this.DismissMore(); return true; }
         if this.m_expanded.overlay.IsVisible() { this.Collapse(); return true; }
         return false;
     }
 
     public func Navigate(evt: ref<inkPointerEvent>) -> Bool {
-        if evt.IsHandled() || (!evt.IsAction(n"prior_menu") && !evt.IsAction(n"next_menu")) { return false; }
+        if !this.GetRootWidget().IsVisible() || evt.IsHandled() || (!evt.IsAction(n"prior_menu") && !evt.IsAction(n"next_menu")) { return false; }
         if !this.IsModalOpen() && !this.m_more.IsVisible() && !this.m_search.IsFocused() {
             this.m_inspectorActiveTab = (this.m_inspectorActiveTab + (evt.IsAction(n"next_menu") ? 1 : 3)) % 4;
             this.RefreshInspector();
@@ -177,6 +236,7 @@ public class BuildManagerPageController extends inkCustomController {
         let mainLayout: ref<inkCanvas> = new inkCanvas();
         mainLayout.SetAnchor(inkEAnchor.Fill);
         mainLayout.Reparent(root);
+        this.m_main = mainLayout;
         let sidebar: ref<inkCanvas> = BuildWidgets.Panel(mainLayout, 150.0, 32.0, 890.0, 1740.0);
         BuildWidgets.Label(sidebar, "BUILD PRESETS", 64, n"MainColors.Red", 0.0, 0.0);
         BuildWidgets.Label(sidebar, "Manage, share, and reuse your builds.", 32, n"MainColors.Grey", 0.0, 100.0, true);
@@ -370,7 +430,7 @@ public class BuildManagerPageController extends inkCustomController {
         more.SetChildMargin(inkMargin(0.0, 0.0, 0.0, 10.0));
         more.Reparent(this.m_menuBox);
         this.m_menuPin = CompactButton.Action(more, "PIN", 480.0, this, n"OnPinClicked");
-        CompactButton.Action(more, "OVERWRITE", 480.0, this, n"OnOverwriteClicked");
+        this.m_overwrite = CompactButton.Action(more, "OVERWRITE", 480.0, this, n"OnOverwriteClicked");
         CompactButton.Action(more, "RENAME", 480.0, this, n"OnRenameClicked");
         CompactButton.Action(more, "COPY CODE", 480.0, this, n"OnInspectorCopyCodeClicked");
         this.m_transfer = CompactButton.Action(more, "EXPORT", 480.0, this, n"OnTransferClicked");
@@ -621,6 +681,7 @@ public class BuildManagerPageController extends inkCustomController {
     // Direct Load from Inspector Dock
     protected cb func OnInspectorLoadClicked(widget: wref<inkWidget>) {
         if this.SelectedIndex() >= 0 {
+            this.m_returnFocus = this.m_expanded.load.GetRootWidget();
             this.OnPresetLoadRequested(this.m_inspectedPreset);
         }
     }
@@ -663,6 +724,9 @@ public class BuildManagerPageController extends inkCustomController {
             this.m_confirmedData = this.m_modalTargetPreset.SerializeToString();
         }
         this.m_modalOverlay.SetVisible(true);
+        this.SyncLayers();
+        if this.m_modalInputContainer.IsVisible() { this.m_modalInput.RequestSetFocus(); }
+        else { GameInstance.GetInkSystem().SetFocus(this.m_modalCancelBtn.GetRootWidget()); }
     }
 
     public func OnPresetCardSelected(preset: ref<BuildPreset>, card: ref<PresetListItemController>) {
@@ -738,6 +802,7 @@ public class BuildManagerPageController extends inkCustomController {
             this.m_expanded.overlay.SetVisible(false);
             this.m_more.SetVisible(false);
         }
+        this.SyncLayers();
         this.PrepareInspector(player);
         this.m_transfer.SetText(this.m_isGlobalView ? "COPY TO SAVE" : "EXPORT");
         if !IsDefined(this.m_inspectedPreset) { this.m_compare = false; }
@@ -1117,6 +1182,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         this.m_more.SetVisible(false);
+        this.m_returnFocus = null;
         ArrayClear(this.m_cards);
         this.m_listContainer.RemoveAllChildren();
         this.m_selectedCard = null;
@@ -1169,9 +1235,13 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Triggered when "SNAPSHOT" button is clicked (Left Column)
     protected cb func OnPinClicked(widget: wref<inkWidget>) {
-        this.m_more.SetVisible(false);
+        if this.m_more.IsVisible() { this.DismissMore(); }
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
-        if IsDefined(system) && system.TogglePin(this.SelectedIndex(), this.m_isGlobalView) { this.RefreshList(); }
+        if IsDefined(system) && system.TogglePin(this.SelectedIndex(), this.m_isGlobalView) {
+            this.RefreshList();
+            if this.m_expanded.overlay.IsVisible() { this.m_returnFocus = this.m_expanded.pin.GetRootWidget(); }
+            this.RestoreFocus();
+        }
         else { this.ShowStatus("Pin update failed", 2); }
     }
 
@@ -1440,7 +1510,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Called by Inspector Dock button when player clicks "COPY BUILD CODE"
     protected cb func OnInspectorCopyCodeClicked(widget: wref<inkWidget>) {
-        this.m_more.SetVisible(false);
+        if this.m_more.IsVisible() { this.DismissMore(); }
         if this.SelectedIndex() >= 0 {
             this.OnPresetCopyCodeRequested(this.m_inspectedPreset);
         }
@@ -1804,6 +1874,8 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         this.m_modalMode = 0;
+        this.SyncLayers();
+        this.RestoreFocus();
     }
 
     // Callback when user clicks "FORCE LOAD (MODIFIES SAVE)" in the modal popup
@@ -1852,6 +1924,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
         this.m_modalTargetAudit = null;
         this.m_modalMode = 0;
+        this.SyncLayers();
     }
 
     public func SetBackgroundVisible(visible: Bool) -> Void {
@@ -1864,7 +1937,7 @@ public class BuildManagerPageController extends inkCustomController {
     protected cb func OnModalCancelClicked(widget: wref<inkWidget>) {
         let player: ref<PlayerPuppet> = this.GetPlayer();
 
-        if this.m_modalMode == 6 {
+        if this.m_modalMode == 6 && this.SelectedIndex() >= 0 && Equals(this.m_inspectedPreset, this.m_modalTargetPreset) && Equals(this.m_confirmedData, this.m_inspectedPreset.SerializeToString()) {
             // Player clicked "BACK TO AUDIT": return to the audit report view
             if IsDefined(this.m_modalTargetPreset) {
                 this.OnPresetLoadRequested(this.m_modalTargetPreset);
@@ -1872,9 +1945,8 @@ public class BuildManagerPageController extends inkCustomController {
             }
         }
 
-        this.m_modalOverlay.SetVisible(false);
-        this.m_modalTargetAudit = null;
-        this.m_modalMode = 0;
+        this.HideModal();
+        this.RestoreFocus();
         if IsDefined(player) {
             GameObject.PlaySoundEvent(player, n"ui_menu_item_close");
         }

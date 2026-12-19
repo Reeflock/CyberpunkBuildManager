@@ -64,9 +64,7 @@ protected cb func OnOpenMenuRequest(evt: ref<OpenMenuRequest>) -> Bool {
         this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
     } else {
         if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
-            if this.m_buildManagerPage.IsModalOpen() {
-                this.m_buildManagerPage.HideModal();
-            }
+            this.m_buildManagerPage.LeavePage();
             this.m_buildManagerPage.GetRootWidget().SetVisible(false);
             this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
             this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
@@ -87,6 +85,7 @@ protected cb func OnBackActionCallback(evt: ref<BackActionCallback>) -> Bool {
         if this.m_buildManagerPage.CloseLayer() {
             return true;
         }
+        this.m_buildManagerPage.LeavePage();
         this.m_buildManagerPage.GetRootWidget().SetVisible(false);
         this.m_subMenuCtrl.SetActive(false);
         this.m_menuCtrl.SetActive(true);
