@@ -51,11 +51,30 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_inspectedPreset: ref<BuildPreset>;
     private let m_selectedCard: ref<PresetListItemController>;
     private let m_inspectorActiveTab: Int32;
+    private let m_expanded: ref<BuildInspectorView>;
     private let m_compact: ref<BuildInspectorView>;
     private let m_renderView: ref<BuildInspectorView>;
     private let m_pageBg: wref<inkRectangle>;
 
     private let m_compare: Bool;
+    protected cb func OnExpandClicked(widget: wref<inkWidget>) {
+        if this.m_expanded.overlay.IsVisible() || this.IsModalOpen() { return; }
+        this.RefreshInspector();
+        this.m_expanded.overlay.SetVisible(true);
+        this.RenderInspector(this.m_expanded, PlayerDevelopmentSystem.GetData(this.GetPlayer()));
+    }
+
+    protected cb func OnCollapseClicked(widget: wref<inkWidget>) {
+        this.Collapse();
+    }
+
+    private func Collapse() {
+        if this.m_expanded.overlay.IsVisible() {
+            this.RefreshInspector();
+            this.m_expanded.overlay.SetVisible(false);
+        }
+    }
+
     protected cb func OnCompareClicked(widget: wref<inkWidget>) {
         this.m_compare = !this.m_compare;
         this.RefreshInspector();
@@ -69,7 +88,7 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_transfer: ref<CompactButton>;
 
     public func ActivateRow(card: ref<PresetListItemController>, record: ref<BuildPreset>, globalView: Bool, action: Int32) {
-        if this.IsModalOpen() || this.m_more.IsVisible() || !ArrayContains(this.m_cards, card) || this.Resolve(record, globalView) < 0 { return; }
+        if this.IsModalOpen() || this.m_expanded.overlay.IsVisible() || this.m_more.IsVisible() || !ArrayContains(this.m_cards, card) || this.Resolve(record, globalView) < 0 { return; }
         if action == 0 || NotEquals(card, this.m_selectedCard) { this.OnPresetCardSelected(record, card); }
         if action == 1 { this.OnPresetLoadRequested(record); }
         if action == 2 {
@@ -124,12 +143,13 @@ public class BuildManagerPageController extends inkCustomController {
         if this.IsModalOpen() { this.HideModal(); return true; }
         if this.m_search.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); return true; }
         if this.m_more.IsVisible() { this.m_more.SetVisible(false); return true; }
+        if this.m_expanded.overlay.IsVisible() { this.Collapse(); return true; }
         return false;
     }
 
     public func Navigate(evt: ref<inkPointerEvent>) -> Bool {
         if evt.IsHandled() || (!evt.IsAction(n"prior_menu") && !evt.IsAction(n"next_menu")) { return false; }
-        if !this.IsModalOpen() && !this.m_search.IsFocused() {
+        if !this.IsModalOpen() && !this.m_more.IsVisible() && !this.m_search.IsFocused() {
             this.m_inspectorActiveTab = (this.m_inspectorActiveTab + (evt.IsAction(n"next_menu") ? 1 : 3)) % 4;
             this.RefreshInspector();
         }
@@ -331,6 +351,8 @@ public class BuildManagerPageController extends inkCustomController {
         statusText.Reparent(mainLayout);
         this.m_statusText = statusText;
 
+        this.m_expanded = new BuildInspectorView();
+        this.m_expanded.CreateExpanded(root, this);
         let shield: ref<inkCanvas> = new inkCanvas();
         shield.SetAnchor(inkEAnchor.Fill);
         shield.SetInteractive(true);
@@ -690,7 +712,8 @@ public class BuildManagerPageController extends inkCustomController {
         if ArraySize(this.m_positions) == 0 {
             ArrayResize(this.m_positions, 4);
         } else if IsDefined(this.m_compact.scroll) {
-            this.m_positions[this.m_scrollTab] = this.m_compact.scroll.GetScrollPosition();
+            let source: ref<BuildInspectorView> = this.m_expanded.overlay.IsVisible() ? this.m_expanded : this.m_compact;
+            this.m_positions[this.m_scrollTab] = ClampF(source.scroll.GetScrollPosition(), 0.0, 1.0);
         }
         this.m_scrollTab = this.m_inspectorActiveTab;
     }
@@ -711,10 +734,15 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if this.SelectedIndex() < 0 { this.m_inspectedPreset = null; }
+        if IsDefined(this.m_previewRecord) && !IsDefined(this.m_inspectedPreset) {
+            this.m_expanded.overlay.SetVisible(false);
+            this.m_more.SetVisible(false);
+        }
         this.PrepareInspector(player);
         this.m_transfer.SetText(this.m_isGlobalView ? "COPY TO SAVE" : "EXPORT");
         if !IsDefined(this.m_inspectedPreset) { this.m_compare = false; }
         this.RenderInspector(this.m_compact, devData);
+        if this.m_expanded.overlay.IsVisible() { this.RenderInspector(this.m_expanded, devData); }
     }
 
     private func RenderInspector(view: ref<BuildInspectorView>, devData: ref<PlayerDevelopmentData>) {
@@ -863,6 +891,12 @@ public class BuildManagerPageController extends inkCustomController {
         }
         let warning: Bool = row.substituted || StrLen(row.reason) > 0;
         let color: CName = warning ? n"MainColors.Yellow" : (this.m_compare && changed ? n"MainColors.Blue" : n"MainColors.White");
+        if this.m_renderView.wide {
+            let expected: String = this.m_preview.blocked ? "No change (blocked)" : BuildPresetInspector.Expected(row);
+            if this.m_preview.blocked && StrLen(row.reason) > 0 { expected += " / " + row.reason; }
+            this.m_renderView.TableRow(label, current, target, expected, this.m_compare, color);
+            return;
+        }
         let text: String = label;
         if this.m_compare && changed { text += "    Current V  " + current; }
         text += "    Saved  " + target;
@@ -894,9 +928,9 @@ public class BuildManagerPageController extends inkCustomController {
         if IsDefined(this.m_preview) {
             let badge: String = preset.HasExpandedSlotsInArea(area) ? " / MODDED" : "";
             if Equals(area, gamedataEquipmentArea.SystemReplacementCW) && preset.HasMultiOS() { badge += " / MULTI-OS"; }
-            this.AddInspectorLabel(areaName + badge, 36, n"Bold", themeColor);
+            if !this.m_renderView.wide || StrLen(badge) > 0 { this.AddInspectorLabel(areaName + badge, 36, n"Bold", themeColor); }
             for row in this.m_preview.slots {
-                if !row.program && Equals(row.area, area) { this.RenderChoice("Slot " + ToString(row.index + 1), row); }
+                if !row.program && Equals(row.area, area) { this.RenderChoice((this.m_renderView.wide ? areaName + " " : "Slot ") + ToString(row.index + 1), row); }
             }
             return;
         }

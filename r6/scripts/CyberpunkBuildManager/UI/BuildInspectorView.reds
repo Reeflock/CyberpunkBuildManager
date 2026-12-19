@@ -16,6 +16,94 @@ public class BuildInspectorView extends IScriptable {
     public let compare: ref<CompactButton>;
     public let expand: ref<CompactButton>;
 
+    public let overlay: wref<inkCanvas>;
+    public let pin: ref<CompactButton>;
+    public let actions: ref<CompactButton>;
+    public let load: ref<CompactButton>;
+    public let back: ref<CompactButton>;
+    private let columns: wref<inkCanvas>;
+
+    public func CreateExpanded(root: ref<inkCanvas>, page: ref<BuildManagerPageController>) {
+        this.wide = true;
+        let layer: ref<inkCanvas> = new inkCanvas();
+        layer.SetAnchor(inkEAnchor.Fill);
+        layer.SetInteractive(true);
+        layer.SetVisible(false);
+        layer.Reparent(root);
+        this.overlay = layer;
+        let shade: ref<inkRectangle> = BuildWidgets.Rect(layer, 0.0, 0.0, 3840.0, 1940.0, HDRColor(0.0, 0.0, 0.0, 0.56));
+        shade.SetAnchor(inkEAnchor.Fill);
+        shade.SetInteractive(true);
+        let box: ref<inkCanvas> = BuildWidgets.Panel(layer, 0.0, 0.0, 2040.0, 1460.0);
+        box.SetAnchor(inkEAnchor.Centered);
+        box.SetAnchorPoint(Vector2(0.5, 0.56));
+        box.SetInteractive(true);
+        let red: HDRColor = HDRColor(0.96, 0.08, 0.09, 0.95);
+        let black: HDRColor = HDRColor(0.022, 0.005, 0.011, 0.99);
+        BuildWidgets.Rect(box, 0.0, 40.0, 2040.0, 1380.0, black);
+
+        BuildWidgets.Rect(box, 0.0, 40.0, 4.0, 1380.0, red);
+        BuildWidgets.Rect(box, 2036.0, 40.0, 4.0, 1380.0, red);
+        let i: Int32 = 0;
+        while i < 10 {
+            let d: Float = Cast<Float>(i) * 4.0;
+            BuildWidgets.Rect(box, 40.0 - d, d, 1960.0 + 2.0 * d, 4.0, black);
+            BuildWidgets.Rect(box, 40.0 - d, 1456.0 - d, 1960.0 + 2.0 * d, 4.0, black);
+            BuildWidgets.Rect(box, 36.0 - d, d, 6.0, 5.0, red);
+            BuildWidgets.Rect(box, 1998.0 + d, d, 6.0, 5.0, red);
+            BuildWidgets.Rect(box, 36.0 - d, 1456.0 - d, 6.0, 5.0, red);
+            BuildWidgets.Rect(box, 1998.0 + d, 1456.0 - d, 6.0, 5.0, red);
+            i += 1;
+        }
+        BuildWidgets.Rect(box, 40.0, 0.0, 1960.0, 4.0, red);
+        BuildWidgets.Rect(box, 40.0, 1456.0, 1960.0, 4.0, red);
+        BuildWidgets.Rect(box, 72.0, 54.0, 12.0, 78.0, HDRColor(1.0, 0.83, 0.0, 1.0));
+        this.title = BuildWidgets.Label(box, "", 58, n"MainColors.White", 110.0, 46.0);
+        this.mode = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1110.0, 65.0);
+        this.status = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1370.0, 65.0);
+        this.expand = CompactButton.Action(BuildWidgets.Panel(box, 1630.0, 48.0, 330.0, 76.0), "COLLAPSE", 330.0, page, n"OnCollapseClicked");
+        this.expand.SetTextColor(n"MainColors.Red");
+        BuildWidgets.Rect(box, 66.0, 172.0, 1900.0, 2.0, red);
+        this.CreateTabs(BuildWidgets.Panel(box, 76.0, 212.0, 1320.0, 96.0), page);
+        this.compare = CompactButton.Action(BuildWidgets.Panel(box, 1490.0, 220.0, 460.0, 80.0), "COMPARE OFF", 460.0, page, n"OnCompareClicked");
+        this.columns = BuildWidgets.Panel(box, 82.0, 360.0, 1860.0, 80.0);
+        this.CreateBody(box, 82.0, 450.0, 1880.0, 760.0);
+        BuildWidgets.Rect(box, 70.0, 1250.0, 1900.0, 2.0, red);
+        this.load = CompactButton.Action(BuildWidgets.Panel(box, 78.0, 1310.0, 370.0, 96.0), "LOAD BUILD", 370.0, page, n"OnInspectorLoadClicked");
+        this.pin = CompactButton.Action(BuildWidgets.Panel(box, 484.0, 1310.0, 270.0, 96.0), "PIN", 270.0, page, n"OnPinClicked");
+        this.actions = CompactButton.Action(BuildWidgets.Panel(box, 798.0, 1310.0, 286.0, 96.0), "MORE", 286.0, page, n"OnMoreClicked");
+        this.back = CompactButton.Action(BuildWidgets.Panel(box, 1590.0, 1310.0, 360.0, 96.0), "BACK", 360.0, page, n"OnCollapseClicked");
+        this.back.SetTextColor(n"MainColors.Red");
+    }
+
+    private func Column(parent: ref<inkHorizontalPanel>, text: String, width: Float, color: CName, heading: Bool) {
+        // Keep column widths stable while the longest wrapped label sets row height.
+        let column: ref<inkVerticalPanel> = new inkVerticalPanel();
+        column.SetFitToContent(true);
+        column.Reparent(parent);
+        BuildWidgets.Panel(column, 0.0, 0.0, width, 1.0);
+        let cell: ref<inkText> = BuildWidgets.Label(column, text, heading ? 34 : 39, color, 0.0, 0.0, heading);
+        cell.SetWrapping(true, width - 28.0);
+        cell.SetFitToContent(true);
+    }
+
+    public func TableRow(label: String, current: String, saved: String, outcome: String, comparing: Bool, color: CName, opt heading: Bool) {
+        let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        row.SetFitToContent(true);
+        if heading {
+            row.Reparent(this.columns);
+        } else {
+            row.SetMargin(inkMargin(0.0, 14.0, 0.0, 14.0));
+            row.Reparent(this.content);
+        }
+        let neutral: CName = heading ? n"MainColors.Grey" : n"MainColors.White";
+        this.Column(row, label, 410.0, neutral, heading);
+        if comparing { this.Column(row, current, 444.0, neutral, heading); }
+        this.Column(row, saved, comparing ? 450.0 : 650.0, neutral, heading);
+        this.Column(row, outcome, comparing ? 536.0 : 780.0, color, heading);
+        if !heading { BuildWidgets.Rect(this.content, 0.0, 0.0, 1830.0, 2.0, HDRColor(0.36, 0.25, 0.27, 0.62)); }
+    }
+
     public func CreateCompact(sidebar: ref<inkCanvas>, page: ref<BuildManagerPageController>) {
         let box: ref<inkCanvas> = BuildWidgets.Panel(sidebar, 0.0, 540.0, 890.0, 1160.0);
         BuildWidgets.Rect(box, 0.0, 0.0, 890.0, 1160.0, HDRColor(0.012, 0.003, 0.009, 0.84));
@@ -49,8 +137,27 @@ public class BuildInspectorView extends IScriptable {
         let saved: Bool = IsDefined(audit);
         let name: String = saved ? record.GetPresetName() : "CURRENT V";
         if StrLen(name) > 21 && !this.wide { name = StrLeft(name, 18) + "..."; }
-        this.title.SetText(name);
-        this.mode.SetText((saved ? (globalView ? "SELECTED BUILD / GLOBAL" : "SELECTED BUILD / THIS SAVE") : "EQUIPPED") + (record.HasExpandedSlots() ? " / MODDED" : ""));
+        if this.wide {
+            this.title.SetText(StrUpper(StrLeft(name, 28)));
+            this.mode.SetText(saved ? (globalView ? "GLOBAL /" : "THIS SAVE /") : "EQUIPPED");
+            this.load.SetVisible(saved);
+            this.pin.SetVisible(saved);
+            this.actions.SetVisible(saved);
+            this.pin.SetText(record.pinned ? "UNPIN" : "PIN");
+            let accent: CName = globalView ? n"MainColors.Yellow" : n"MainColors.Blue";
+            this.load.SetTextColor(accent);
+            this.pin.SetTextColor(accent);
+            this.actions.SetTextColor(accent);
+            this.columns.RemoveAllChildren();
+            if saved && active >= 2 {
+                this.TableRow("SLOT", "CURRENT V", "SAVED", "EXPECTED", comparing, n"MainColors.Grey", true);
+            } else {
+                BuildWidgets.Label(this.columns, record.GetCapacityText(), 34, n"MainColors.Yellow", 0.0, 0.0);
+            }
+        } else {
+            this.title.SetText(name);
+            this.mode.SetText((saved ? (globalView ? "SELECTED BUILD / GLOBAL" : "SELECTED BUILD / THIS SAVE") : "EQUIPPED") + (record.HasExpandedSlots() ? " / MODDED" : ""));
+        }
         this.status.SetVisible(saved);
         if saved {
             this.status.SetText(StrUpper(audit.Readiness()));
@@ -58,8 +165,8 @@ public class BuildInspectorView extends IScriptable {
             this.status.SetTintColor(audit.blocked ? HDRColor(1.0, 0.08, 0.09, 1.0) :
                 (audit.isFullyMet ? HDRColor(0.0, 1.0, 0.56, 1.0) : HDRColor(1.0, 0.82, 0.0, 1.0)));
         }
-        this.stats.SetText("BODY " + ToString(record.body) + "    REF " + ToString(record.reflexes) + "    TECH " + ToString(record.technicalAbility)
-            + "    INT " + ToString(record.intelligence) + "    COOL " + ToString(record.cool));
+        if !this.wide { this.stats.SetText("BODY " + ToString(record.body) + "    REF " + ToString(record.reflexes) + "    TECH " + ToString(record.technicalAbility)
+            + "    INT " + ToString(record.intelligence) + "    COOL " + ToString(record.cool)); }
         this.compare.SetVisible(saved);
         this.compare.SetText(comparing ? "COMPARE ON" : "COMPARE OFF");
         this.compare.SetTextColor(comparing ? n"MainColors.Blue" : n"MainColors.Red");
