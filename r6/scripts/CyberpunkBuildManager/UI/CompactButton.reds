@@ -39,6 +39,20 @@ public class CompactButton extends SimpleButton {
         }
     }
 
+    public static func Action(parent: ref<inkCompoundWidget>, label: String, width: Float, page: ref<BuildManagerPageController>, callback: CName) -> ref<CompactButton> {
+        let button: ref<CompactButton> = CompactButton.Create();
+        button.SetText(label);
+        button.SetWidth(width);
+        button.SetHeight(76.0);
+        button.SetFontSize(32);
+        button.SetTextColor(n"MainColors.Blue");
+        button.ToggleAnimations(true);
+        button.ToggleSounds(true);
+        button.RegisterToCallback(n"OnBtnClick", page, callback);
+        button.Reparent(parent);
+        return button;
+    }
+
     public static func Create() -> ref<CompactButton> {
         let self: ref<CompactButton> = new CompactButton();
         self.CreateInstance();

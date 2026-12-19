@@ -150,15 +150,14 @@ protected cb func OnButtonRelease(evt: ref<inkPointerEvent>) -> Bool {
 
     // Back / Cancel Navigation (Esc / B Button) inside BUILDS tab
     if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
+        if this.m_buildManagerPage.Navigate(evt) { return true; }
         if evt.IsAction(n"back") {
             if StatusEffectSystem.ObjectHasStatusEffectWithTag(this.GetPlayerControlledObject(), n"LockInHubMenu") {
                 return false;
             }
 
             // If inside BUILDS tab:
-            if this.m_buildManagerPage.IsModalOpen() {
-                this.m_buildManagerPage.HideModal();
-            } else {
+            if !this.m_buildManagerPage.CloseLayer() {
                 this.m_tabRoot.Toggle(1); // Return cleanly to CYBERWARE tab
             }
             evt.Handle();

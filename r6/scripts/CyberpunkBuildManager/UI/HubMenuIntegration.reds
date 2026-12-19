@@ -60,29 +60,36 @@ protected cb func OnOpenMenuRequest(evt: ref<OpenMenuRequest>) -> Bool {
         this.m_subMenuCtrl.SetActive(true);
         this.m_menuCtrl.SetActive(false);
         this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
+        this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
     } else {
         if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
             if this.m_buildManagerPage.IsModalOpen() {
                 this.m_buildManagerPage.HideModal();
             }
             this.m_buildManagerPage.GetRootWidget().SetVisible(false);
-            this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
+            this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
+        this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
         }
     }
 
     return wrappedMethod(evt);
 }
 
+@addMethod(MenuHubGameController)
+protected cb func OnBuildNavigation(evt: ref<inkPointerEvent>) -> Bool {
+    return this.m_buildManagerPage.Navigate(evt);
+}
+
 @wrapMethod(MenuHubGameController)
 protected cb func OnBackActionCallback(evt: ref<BackActionCallback>) -> Bool {
     if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
-        if this.m_buildManagerPage.IsModalOpen() {
-            this.m_buildManagerPage.HideModal();
+        if this.m_buildManagerPage.CloseLayer() {
             return true;
         }
         this.m_buildManagerPage.GetRootWidget().SetVisible(false);
         this.m_subMenuCtrl.SetActive(false);
         this.m_menuCtrl.SetActive(true);
+        this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
         this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
         return true;
     }
