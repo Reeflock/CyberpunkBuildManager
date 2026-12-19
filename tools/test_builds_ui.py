@@ -113,6 +113,13 @@ class BuildsUI(unittest.TestCase):
         self.assertIn("keepEquippedW", MANAGER)
         self.assertIn("keepEquippedQ", MANAGER)
 
+    def test_centered_safe_canvas(self):
+        self.assertIn("mainLayout.SetSize(Vector2(3840.0, 1940.0));", PAGE)
+        self.assertIn("mainLayout.SetAnchor(inkEAnchor.Centered);", PAGE)
+        self.assertIn("menuLayer.SetSize(Vector2(3840.0, 1940.0));", PAGE)
+        self.assertIn("menuLayer.SetAnchor(inkEAnchor.Centered);", PAGE)
+        self.assertIn("BuildWidgets.Panel(menuLayer,", PAGE)
+
 
 if __name__ == "__main__":
     unittest.main()

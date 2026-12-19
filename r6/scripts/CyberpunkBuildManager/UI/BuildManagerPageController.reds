@@ -233,8 +233,11 @@ public class BuildManagerPageController extends inkCustomController {
         pageBg.Reparent(root);
         this.m_pageBg = pageBg;
 
+        // Centered 3840x1940 safe canvas keeps layout aligned across aspect ratios (16:9, 21:9, 32:9).
         let mainLayout: ref<inkCanvas> = new inkCanvas();
-        mainLayout.SetAnchor(inkEAnchor.Fill);
+        mainLayout.SetSize(Vector2(3840.0, 1940.0));
+        mainLayout.SetAnchor(inkEAnchor.Centered);
+        mainLayout.SetAnchorPoint(Vector2(0.5, 0.5));
         mainLayout.Reparent(root);
         this.m_main = mainLayout;
         let sidebar: ref<inkCanvas> = BuildWidgets.Panel(mainLayout, 150.0, 32.0, 890.0, 1740.0);
@@ -423,7 +426,12 @@ public class BuildManagerPageController extends inkCustomController {
         outside.SetAnchor(inkEAnchor.Fill);
         outside.SetInteractive(true);
         outside.RegisterToCallback(n"OnRelease", this, n"OnDismissMore");
-        this.m_menuBox = BuildWidgets.Panel(shield, 0.0, 0.0, 520.0, 550.0);
+        let menuLayer: ref<inkCanvas> = new inkCanvas();
+        menuLayer.SetSize(Vector2(3840.0, 1940.0));
+        menuLayer.SetAnchor(inkEAnchor.Centered);
+        menuLayer.SetAnchorPoint(Vector2(0.5, 0.5));
+        menuLayer.Reparent(shield);
+        this.m_menuBox = BuildWidgets.Panel(menuLayer, 0.0, 0.0, 520.0, 550.0);
         this.m_menuBox.SetInteractive(true);
         BuildWidgets.Rect(this.m_menuBox, 0.0, 0.0, 520.0, 550.0, HDRColor(0.04, 0.006, 0.012, 0.99));
         let more: ref<inkVerticalPanel> = new inkVerticalPanel();
