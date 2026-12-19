@@ -82,6 +82,13 @@ class BuildsUI(unittest.TestCase):
             self.assertNotIn(field, codec)
             self.assertNotIn(field, clone)
 
+    def test_compact_button_top_left_anchor(self):
+        button = (ROOT / "UI/CompactButton.reds").read_text(encoding="utf8")
+        self.assertIn("protected func CreateWidgets()", button)
+        self.assertIn("super.CreateWidgets();", button)
+        self.assertIn("this.m_root.SetAnchor(inkEAnchor.TopLeft);", button)
+        self.assertIn("this.m_root.SetAnchorPoint(Vector2(0.0, 0.0));", button)
+
 
 if __name__ == "__main__":
     unittest.main()

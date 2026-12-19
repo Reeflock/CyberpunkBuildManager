@@ -9,6 +9,12 @@ module CyberpunkBuildManager.UI
 import Codeware.UI.*
 
 public class CompactButton extends SimpleButton {
+    protected func CreateWidgets() {
+        super.CreateWidgets();
+        this.m_root.SetAnchor(inkEAnchor.TopLeft);
+        this.m_root.SetAnchorPoint(Vector2(0.0, 0.0));
+    }
+
     public func SetFontSize(size: Int32) {
         if IsDefined(this.m_label) {
             this.m_label.SetFontSize(size);
