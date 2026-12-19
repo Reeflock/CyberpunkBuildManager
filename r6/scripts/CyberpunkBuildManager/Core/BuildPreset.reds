@@ -43,7 +43,61 @@ public class PresetQuickslotItem extends IScriptable {
     public persistent let itemID: ItemID;
 }
 
+// Read-only Standard Load prediction. An absent target differs from a missing record.
+public class BuildSlotPreview extends IScriptable {
+    public let area: gamedataEquipmentArea;
+    public let index: Int32;
+    public let current: ItemID;
+    public let saved: TweakDBID;
+    public let expected: ItemID;
+    public let reason: String;
+    public let program: Bool;
+    public let substituted: Bool;
+}
+
 public class BuildPresetAudit extends IScriptable {
+    public let slots: array<ref<BuildSlotPreview>>;
+    public let plannedDeck: ItemID;
+    public let substitutions: Int32;
+    public let blocked: Bool;
+
+    public func RecordChoice(area: gamedataEquipmentArea, index: Int32, current: ItemID, target: ItemID, saved: TweakDBID, candidate: ItemID, reason: String, program: Bool) {
+        let choice: ref<BuildSlotPreview> = new BuildSlotPreview();
+        choice.area = area;
+        choice.index = index;
+        choice.current = current;
+        choice.saved = saved;
+        choice.expected = StrLen(reason) > 0 ? current : candidate;
+        choice.reason = reason;
+        choice.program = program;
+        if StrLen(reason) == 0 && ItemID.IsValid(candidate) && TDBID.IsValid(saved) {
+            choice.substituted = ItemID.GetTDBID(candidate) != saved || (ItemID.IsValid(target) && !ItemID.IsQuery(target) && target != ItemID.FromTDBID(saved) && target != candidate);
+            if choice.substituted { this.substitutions += 1; }
+        }
+        ArrayPush(this.slots, choice);
+    }
+
+    public func Readiness() -> String {
+        if this.blocked { return "Blocked"; }
+        return this.isFullyMet ? "Ready" : "Partial";
+    }
+
+    public func Reasons() -> String {
+        let text: String = "";
+        if this.missingAttr > 0 { text += "  Attributes short " + ToString(this.missingAttr); }
+        if this.missingPerks > 0 { text += "  Perks short " + ToString(this.missingPerks); }
+        if this.isRelicTreeLocked { text += "  Relic locked"; }
+        if this.missingRelic > 0 { text += "  Relic short " + ToString(this.missingRelic); }
+        if this.missingCapacity > 0 { text += "  Capacity short " + ToString(this.missingCapacity); }
+        if this.missingSlotsCount > 0 { text += "  Slots unavailable " + ToString(this.missingSlotsCount); }
+        if this.missingCyberwareCount > 0 { text += "  Missing implants " + ToString(this.missingCyberwareCount); }
+        if this.missingWeaponsCount > 0 { text += "  Missing gear " + ToString(this.missingWeaponsCount); }
+        if this.hasQuickhacks && !this.isDeckEquipped { text += "  No target deck"; }
+        if this.missingQuickhacksCount > 0 { text += "  Programs skipped " + ToString(this.missingQuickhacksCount); }
+        if this.substitutions > 0 { text += "  Substitutions " + ToString(this.substitutions); }
+        return text;
+    }
+
     public let isPointsMet: Bool;
     public let isFullyMet: Bool;
 

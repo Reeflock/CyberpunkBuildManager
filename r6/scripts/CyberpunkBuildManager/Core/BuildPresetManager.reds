@@ -724,7 +724,7 @@ public class BuildPresetManager {
     }
 
     // A null preset measures installed gear. Otherwise predict the items the loader will keep or equip.
-    private static func LoadoutCapacity(player: ref<PlayerPuppet>, preset: ref<BuildPreset>, force: Bool) -> Int32 {
+    private static func LoadoutCapacity(player: ref<PlayerPuppet>, preset: ref<BuildPreset>, force: Bool, opt preview: ref<BuildPresetAudit>) -> Int32 {
         let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
         let eq: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
         let inventory: array<wref<gameItemData>>;
@@ -738,23 +738,107 @@ public class BuildPresetManager {
                 let current: ItemID = eq.GetItemInEquipSlot(area, index);
                 let slot: ref<PresetCyberwareItem> = IsDefined(preset) ? preset.GetCyberwareSlot(area, index) : null;
                 let target: ItemID = IsDefined(slot) ? slot.ResolveID() : ItemID.None();
-                if !IsDefined(preset) || (IsDefined(slot) && !ItemID.IsValid(target)) {
-                    target = current;
-                }
-                index += 1;
-                if ItemID.IsValid(target) {
-                    let planned: ItemID = current;
-                    if IsDefined(preset) && !BuildPresetManager.MatchesEquipped(player, current, target, force) {
+                let planned: ItemID = current;
+                let reason: String = "";
+                if IsDefined(preset) {
+                    if !IsDefined(slot) {
+                        planned = ItemID.None();
+                    } else if !ItemID.IsValid(target) {
+                        reason = "Record unavailable";
+                    } else if !BuildPresetManager.MatchesEquipped(player, current, target, force) {
                         let resolved: ItemID = BuildPresetManager.ResolveBestCyberware(player, target, inventory);
                         if ItemID.IsValid(resolved) && ts.HasItem(player, resolved) { planned = resolved; }
-                    }
-                    if ItemID.IsValid(planned) {
-                        cost += BuildPresetManager.ImplantCost(player, ts.GetItemData(player, planned));
+                        else { reason = "Not owned"; }
                     }
                 }
+                if IsDefined(preview) {
+                    let saved: TweakDBID = IsDefined(slot) ? slot.RecordID() : TDBID.None();
+                    preview.RecordChoice(area, index, current, target, saved, planned, reason, false);
+                    if StrLen(reason) > 0 {
+                        preview.missingCyberwareCount += 1;
+                        ArrayPush(preview.missingCyberwareNames, BuildPresetManager.GetItemDisplayName(saved));
+                    } else if IsDefined(slot) {
+                        preview.ownedCyberware += 1;
+                    }
+                }
+                if ItemID.IsValid(planned) {
+                    let data: ref<gameItemData> = ts.GetItemData(player, planned);
+                    cost += BuildPresetManager.ImplantCost(player, data);
+                    if IsDefined(preview) && Equals(area, gamedataEquipmentArea.SystemReplacementCW)
+                        && !ItemID.IsValid(preview.plannedDeck) && IsDefined(data) && data.HasTag(n"Cyberdeck") {
+                        preview.plannedDeck = planned;
+                    }
+                }
+                index += 1;
             }
         }
         return CeilF(cost);
+    }
+
+    private static func PreviewWeapon(player: ref<PlayerPuppet>, audit: ref<BuildPresetAudit>, area: gamedataEquipmentArea, index: Int32, target: ItemID, items: array<wref<gameItemData>>) {
+        let eq: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+        let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+        let candidate: ItemID = BuildPresetManager.ResolveBestWeapon(player, target, items);
+        let current: ItemID;
+        let reason: String = "";
+        if index < 0 || index >= BuildPresetManager.GetMaxSlotsForArea(eq, area) {
+            reason = "Slot unavailable";
+        } else {
+            current = eq.GetItemInEquipSlot(area, index);
+            if !ItemID.IsValid(candidate) || !ts.HasItem(player, candidate) { reason = "Not owned"; }
+        }
+        if StrLen(reason) > 0 {
+            audit.missingWeaponsCount += 1;
+            ArrayPush(audit.missingWeaponsNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(target)));
+        } else { audit.ownedWeapons += 1; }
+        audit.RecordChoice(area, index, current, target, ItemID.GetTDBID(target), candidate, reason, false);
+    }
+
+    private static func PreviewPrograms(player: ref<PlayerPuppet>, preset: ref<BuildPreset>, audit: ref<BuildPresetAudit>, items: array<wref<gameItemData>>) {
+        let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+        let slots: array<TweakDBID> = BuildPresetManager.GetCyberdeckProgramSlots();
+        let available: array<TweakDBID>;
+        let deck: ref<gameItemData>;
+        if audit.isDeckEquipped {
+            deck = ts.GetItemData(player, audit.plannedDeck);
+            ts.GetAvailableSlotsOnItem(player, audit.plannedDeck, available);
+        }
+        let i: Int32 = 0;
+        for wanted in preset.quickhacks {
+            let current: ItemID = ItemID.None();
+            let candidate: ItemID = ItemID.None();
+            let reason: String = "";
+            if !IsDefined(deck) || i >= ArraySize(slots) {
+                reason = IsDefined(deck) ? "Slot unavailable" : "No target deck";
+            } else {
+                if deck.HasPartInSlot(slots[i]) {
+                    let part: InnerItemData;
+                    deck.GetItemPart(part, slots[i]);
+                    current = InnerItemData.GetItemID(part);
+                }
+                if TDBID.IsValid(wanted) {
+                    if ItemID.IsValid(current) && ItemID.GetTDBID(current) == wanted {
+                        candidate = current;
+                    } else if !ItemID.IsValid(current) && !ArrayContains(available, slots[i]) {
+                        reason = "Slot unavailable";
+                    } else {
+                        candidate = BuildPresetManager.ResolveBestQuickhack(player, wanted, items);
+                        if !ItemID.IsValid(candidate) || !ts.HasItem(player, candidate) { reason = "Program unavailable"; }
+                    }
+                }
+            }
+            if StrLen(reason) > 0 {
+                if TDBID.IsValid(wanted) || audit.isDeckEquipped {
+                    audit.missingQuickhacksCount += 1;
+                    ArrayPush(audit.missingQuickhacksNames, BuildPresetManager.GetItemDisplayName(wanted));
+                }
+            } else if TDBID.IsValid(wanted) {
+                if ItemID.GetTDBID(candidate) == wanted { audit.readyQuickhacks += 1; }
+                else { audit.fallbackQuickhacks += 1; }
+            }
+            audit.RecordChoice(gamedataEquipmentArea.SystemReplacementCW, i, current, ItemID.None(), wanted, candidate, reason, true);
+            i += 1;
+        }
     }
 
     // AUDIT: Pre-Load audit calculating exact point deltas, capacity, and missing items
@@ -790,7 +874,7 @@ public class BuildPresetManager {
         }
 
         // 3. Audit Relic (Espionage)
-        audit.isRelicTreeLocked = !BuildPresetManager.IsRelicTreeUnlocked(player);
+        audit.isRelicTreeLocked = preset.GetTotalRequiredRelicPoints() > 0 && !BuildPresetManager.IsRelicTreeUnlocked(player);
         audit.requiredRelic = preset.GetTotalRequiredRelicPoints();
         if audit.requiredRelic > 0 {
             audit.availableRelic = BuildPresetManager.CalculateRelicPool(player, devData);
@@ -805,7 +889,7 @@ public class BuildPresetManager {
         }
 
         // 4. Audit Cyberware Capacity & Edgerunner
-        audit.requiredCapacity = BuildPresetManager.LoadoutCapacity(player, preset, false);
+        audit.requiredCapacity = BuildPresetManager.LoadoutCapacity(player, preset, false, audit);
         audit.currentCapacity = Cast<Int32>(statsSys.GetStatValue(pId, gamedataStatType.Humanity));
         audit.hasEdgerunner = BuildPresetManager.PresetHasEdgerunner(preset);
         audit.effectiveCeiling = audit.currentCapacity + (audit.hasEdgerunner ? 50 : 0);
@@ -820,93 +904,32 @@ public class BuildPresetManager {
         ts.GetItemList(player, invItems);
 
         audit.totalCyberware = ArraySize(preset.cyberware);
-        audit.ownedCyberware = 0;
-        audit.missingCyberwareCount = 0;
-
+        audit.hasExpandedSlots = preset.HasExpandedSlots();
         for cw in preset.cyberware {
-            let realTargetID: ItemID = BuildPresetManager.ResolveBestCyberware(player, cw.ResolveID(), invItems);
-            if ItemID.IsValid(realTargetID) && ts.HasItem(player, realTargetID) {
-                audit.ownedCyberware += 1;
-            } else {
-                audit.missingCyberwareCount += 1;
-                ArrayPush(audit.missingCyberwareNames, BuildPresetManager.GetItemDisplayName(cw.RecordID()));
+            if cw.slotIndex < 0 || cw.slotIndex >= BuildPresetManager.GetMaxSlotsForArea(eqData, cw.area) {
+                audit.missingSlotsCount += 1;
+                audit.RecordChoice(cw.area, cw.slotIndex, ItemID.None(), cw.ResolveID(), cw.RecordID(), ItemID.None(), "Slot unavailable", false);
             }
         }
 
-        // 6. Audit Weapons & Quickslots
         audit.hasWeapons = preset.HasWeapons() || preset.HasQuickslots();
         audit.totalWeapons = ArraySize(preset.weapons) + ArraySize(preset.quickslots);
-        audit.ownedWeapons = 0;
-        audit.missingWeaponsCount = 0;
-
-        if preset.HasWeapons() {
-            for w in preset.weapons {
-                let realW: ItemID = BuildPresetManager.ResolveBestWeapon(player, w.itemID, invItems);
-                if ts.HasItem(player, realW) || eqData.IsEquipped(realW) {
-                    audit.ownedWeapons += 1;
-                } else {
-                    audit.missingWeaponsCount += 1;
-                    ArrayPush(audit.missingWeaponsNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(w.itemID)));
-                }
-            }
+        for w in preset.weapons {
+            BuildPresetManager.PreviewWeapon(player, audit, gamedataEquipmentArea.Weapon, w.slotIndex, w.itemID, invItems);
         }
-
-        if preset.HasQuickslots() {
-            for pq in preset.quickslots {
-                let realQ: ItemID = BuildPresetManager.ResolveBestWeapon(player, pq.itemID, invItems);
-                if ts.HasItem(player, realQ) || eqData.IsEquipped(realQ) {
-                    audit.ownedWeapons += 1;
-                } else {
-                    audit.missingWeaponsCount += 1;
-                    ArrayPush(audit.missingWeaponsNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(pq.itemID)));
-                }
-            }
+        for q in preset.quickslots {
+            BuildPresetManager.PreviewWeapon(player, audit, q.slotType == 0 ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot, 0, q.itemID, invItems);
         }
-
-        // 7. Audit Quickhacks
         audit.hasQuickhacks = preset.HasQuickhacks();
         audit.totalQuickhacks = preset.QuickhackCount();
-        audit.readyQuickhacks = 0;
-        audit.fallbackQuickhacks = 0;
-        audit.missingQuickhacksCount = 0;
+        audit.isDeckEquipped = ItemID.IsValid(audit.plannedDeck);
+        if audit.hasQuickhacks { BuildPresetManager.PreviewPrograms(player, preset, audit, invItems); }
 
-        let curOS: ItemID = BuildPresetManager.GetEquippedCyberdeck(eqData, ts, player);
-        audit.isDeckEquipped = ItemID.IsValid(curOS);
-
-        if audit.hasQuickhacks && audit.isDeckEquipped {
-            for qhTDBID in preset.quickhacks {
-                if TDBID.IsValid(qhTDBID) {
-                    let exactID: ItemID = ItemID.FromTDBID(qhTDBID);
-                    if ts.HasItem(player, exactID) {
-                        audit.readyQuickhacks += 1;
-                    } else {
-                        let bestFallback: ItemID = BuildPresetManager.ResolveBestQuickhack(player, qhTDBID, invItems);
-                        if ItemID.IsValid(bestFallback) && ts.HasItem(player, bestFallback) {
-                            audit.fallbackQuickhacks += 1;
-                        } else {
-                            audit.missingQuickhacksCount += 1;
-                            ArrayPush(audit.missingQuickhacksNames, BuildPresetManager.GetItemDisplayName(qhTDBID));
-                        }
-                    }
-                }
-            }
-        }
-
-        // 8. Audit Expanded Slots (Cyberware-EX / Custom Slots)
-        audit.hasExpandedSlots = preset.HasExpandedSlots();
-        audit.missingSlotsCount = 0;
-        if audit.hasExpandedSlots {
-            for cw in preset.cyberware {
-                let maxCurrentSlots: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, cw.area);
-                if cw.slotIndex >= maxCurrentSlots {
-                    audit.missingSlotsCount += 1;
-                }
-            }
-        }
-
-        // Flags
-        audit.isPointsMet = (audit.missingAttr == 0) && (audit.missingPerks == 0) && (audit.missingRelic == 0);
-        audit.isFullyMet = audit.isPointsMet && (audit.missingCapacity == 0) && (audit.missingCyberwareCount == 0) && !audit.isRelicTreeLocked;
+        audit.isPointsMet = audit.missingAttr == 0 && audit.missingPerks == 0 && audit.missingRelic == 0;
+        audit.blocked = !audit.isPointsMet || audit.missingCapacity > 0 || audit.isRelicTreeLocked;
+        audit.isFullyMet = !audit.blocked && audit.missingCyberwareCount == 0 && audit.missingSlotsCount == 0
+            && audit.missingWeaponsCount == 0 && audit.missingQuickhacksCount == 0 && audit.substitutions == 0
+            && (!audit.hasQuickhacks || audit.isDeckEquipped);
 
         return audit;
     }
@@ -1036,6 +1059,7 @@ public class BuildPresetManager {
             // Standard Load: must satisfy RPG progression rules
             let valResult: Int32 = BuildPresetManager.ValidatePreset(player, preset);
             if audit.missingCapacity > 0 { return -4; }
+            if audit.isRelicTreeLocked { return -3; }
             if valResult != 1 {
                 return valResult;
             }
@@ -1332,7 +1356,7 @@ public class BuildPresetManager {
                     resolvedW = ItemID.FromTDBID(wTDBID);
                 }
 
-                if ItemID.IsValid(resolvedW) && ts.HasItem(player, resolvedW) {
+                if pw.slotIndex >= 0 && pw.slotIndex < BuildPresetManager.GetMaxSlotsForArea(eqData, gamedataEquipmentArea.Weapon) && ItemID.IsValid(resolvedW) && ts.HasItem(player, resolvedW) {
                     let currentWeapon: ItemID = eqData.GetItemInEquipSlot(gamedataEquipmentArea.Weapon, pw.slotIndex);
                     if !(currentWeapon == resolvedW) {
                         let equipReq: ref<EquipRequest> = new EquipRequest();
@@ -1363,7 +1387,7 @@ public class BuildPresetManager {
                     resolvedQ = ItemID.FromTDBID(qTDBID);
                 }
 
-                if ItemID.IsValid(resolvedQ) && ts.HasItem(player, resolvedQ) {
+                if BuildPresetManager.GetMaxSlotsForArea(eqData, pq.slotType == 0 ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot) > 0 && ItemID.IsValid(resolvedQ) && ts.HasItem(player, resolvedQ) {
                     let qArea: gamedataEquipmentArea = (pq.slotType == 0) ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot;
                     let curQ: ItemID = eqData.GetItemInEquipSlot(qArea, 0);
                     if !(curQ == resolvedQ) {
