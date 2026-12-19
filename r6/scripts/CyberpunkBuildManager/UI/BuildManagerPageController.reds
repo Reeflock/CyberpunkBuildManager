@@ -76,7 +76,21 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_returnFocus = null;
     }
 
+    // Attach both passes to the list canvas only. The inspector and dialogs are siblings.
+    private func AddBackdropBlur(canvas: ref<inkCanvas>, name: CName, direction: inkEBlurDimension) {
+        let blur: ref<inkBoxBlurEffect> = new inkBoxBlurEffect();
+        blur.effectName = name;
+        blur.isEnabled = false;
+        blur.samples = Cast<Uint8>(5);
+        blur.intensity = 0.25;
+        blur.blurDimension = direction;
+        canvas.AddEffect(blur);
+    }
+
     private func SyncLayers() {
+        let expanded: Bool = this.m_expanded.overlay.IsVisible();
+        this.m_main.SetEffectEnabled(inkEffectType.BoxBlur, n"cbmBlurX", expanded);
+        this.m_main.SetEffectEnabled(inkEffectType.BoxBlur, n"cbmBlurY", expanded);
         let popup: Bool = this.IsModalOpen() || this.m_more.IsVisible();
         this.m_main.SetInteractive(!popup && !this.m_expanded.overlay.IsVisible());
         this.m_expanded.overlay.SetInteractive(!popup && this.m_expanded.overlay.IsVisible());
@@ -239,6 +253,8 @@ public class BuildManagerPageController extends inkCustomController {
         mainLayout.SetSize(Vector2(3840.0, 1940.0));
         mainLayout.SetAnchor(inkEAnchor.Centered);
         mainLayout.SetAnchorPoint(Vector2(0.5, 0.5));
+        this.AddBackdropBlur(mainLayout, n"cbmBlurX", inkEBlurDimension.Horizontal);
+        this.AddBackdropBlur(mainLayout, n"cbmBlurY", inkEBlurDimension.Vertical);
         mainLayout.Reparent(root);
         this.m_main = mainLayout;
         let sidebar: ref<inkCanvas> = BuildWidgets.Panel(mainLayout, 150.0, 32.0, 890.0, 1740.0);
