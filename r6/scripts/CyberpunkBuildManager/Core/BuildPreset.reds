@@ -77,6 +77,22 @@ public class BuildPresetAudit extends IScriptable {
         ArrayPush(this.slots, choice);
     }
 
+    // Compare the proposed results as well as totals. Two missing items can trade places.
+    public func SamePlan(other: ref<BuildPresetAudit>) -> Bool {
+        if !IsDefined(other) || NotEquals(this.Reasons(), other.Reasons()) || this.requiredCapacity != other.requiredCapacity
+            || this.effectiveCeiling != other.effectiveCeiling || this.availableAttr != other.availableAttr
+            || this.availablePerks != other.availablePerks || this.availableRelic != other.availableRelic
+            || ArraySize(this.slots) != ArraySize(other.slots) { return false; }
+        let i: Int32 = 0;
+        for row in this.slots {
+            let prior: ref<BuildSlotPreview> = other.slots[i];
+            if NotEquals(row.area, prior.area) || row.index != prior.index || row.current != prior.current
+                || row.expected != prior.expected || NotEquals(row.reason, prior.reason) { return false; }
+            i += 1;
+        }
+        return true;
+    }
+
     public func Readiness() -> String {
         if this.blocked { return "Blocked"; }
         return this.isFullyMet ? "Ready" : "Partial";

@@ -219,6 +219,7 @@ public class BuildPresetSystem extends ScriptableSystem {
             this.InitializeRecord(preset, true);
             ArrayPush(this.m_globalPresets, preset);
             this.OnGlobalPresetsChanged();
+            if !this.m_isCETAvailable { ArrayPop(this.m_globalPresets); return false; }
             return true;
         }
         return false;
@@ -227,8 +228,10 @@ public class BuildPresetSystem extends ScriptableSystem {
     public func DeleteGlobalPreset(index: Int32) {
         if !this.m_isCETAvailable { return; }
         if index >= 0 && index < ArraySize(this.m_globalPresets) {
+            let previous: array<ref<BuildPreset>> = this.m_globalPresets;
             ArrayErase(this.m_globalPresets, index);
             this.OnGlobalPresetsChanged();
+            if !this.m_isCETAvailable { this.m_globalPresets = previous; }
         }
     }
 
@@ -238,9 +241,16 @@ public class BuildPresetSystem extends ScriptableSystem {
             if this.HasPresetWithName(newName, true, index) {
                 return false;
             }
+            let oldName: CName = this.m_globalPresets[index].name;
+            let oldOrder: Int32 = this.m_globalPresets[index].updatedOrder;
             this.m_globalPresets[index].updatedOrder = this.NextOrder(true);
             this.m_globalPresets[index].SetPresetName(newName);
             this.OnGlobalPresetsChanged();
+            if !this.m_isCETAvailable {
+                this.m_globalPresets[index].name = oldName;
+                this.m_globalPresets[index].updatedOrder = oldOrder;
+                return false;
+            }
             return true;
         }
         return false;
@@ -248,8 +258,10 @@ public class BuildPresetSystem extends ScriptableSystem {
 
     public func ClearGlobalPresets() {
         if !this.m_isCETAvailable { return; }
+        let previous: array<ref<BuildPreset>> = this.m_globalPresets;
         ArrayClear(this.m_globalPresets);
         this.OnGlobalPresetsChanged();
+        if !this.m_isCETAvailable { this.m_globalPresets = previous; }
     }
 
     // Copies a local preset into global storage

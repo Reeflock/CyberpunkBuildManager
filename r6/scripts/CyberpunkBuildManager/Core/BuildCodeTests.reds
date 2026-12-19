@@ -12,6 +12,7 @@ public class BuildCodeTestSuite {
     public static func RunAllTests() -> Bool {
         let allPassed: Bool = true;
 
+        if !BuildCodeTestSuite.TestPreview() { allPassed = false; }
         if !BuildCodeTestSuite.TestSlotPreservation() { allPassed = false; }
         if !BuildCodeTestSuite.TestValidRoundtrip() { allPassed = false; }
         if !BuildCodeTestSuite.TestFlippedCharacter() { allPassed = false; }
@@ -22,6 +23,17 @@ public class BuildCodeTestSuite {
         if !BuildCodeTestSuite.TestStringSerializationRoundtrip() { allPassed = false; }
 
         return allPassed;
+    }
+
+    private static func TestPreview() -> Bool {
+        let audit: ref<BuildPresetAudit> = new BuildPresetAudit();
+        let current: ItemID = ItemID.FromTDBID(t"Items.AdvancedT1000Legendary");
+        audit.RecordChoice(gamedataEquipmentArea.MusculoskeletalSystemCW, 0, current, ItemID.None(), t"Items.CBMUnavailableTestImplant", ItemID.None(), "Record unavailable", false);
+        audit.RecordChoice(gamedataEquipmentArea.MusculoskeletalSystemCW, 1, current, ItemID.None(), TDBID.None(), ItemID.None(), "", false);
+        if audit.slots[0].expected != current || ItemID.IsValid(audit.slots[1].expected) { return false; }
+        if !audit.SamePlan(audit) || NotEquals(audit.Readiness(), "Partial") { return false; }
+        audit.blocked = true;
+        return Equals(audit.Readiness(), "Blocked");
     }
 
     private static func TestSlotPreservation() -> Bool {

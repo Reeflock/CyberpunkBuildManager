@@ -98,6 +98,7 @@ local function savePresetsToDisk()
         return
     end
     lastRead = encoded
+    return true
 end
 
 local function syncToGame(refresh)
@@ -133,8 +134,10 @@ registerForEvent("onInit", function()
 
     -- Hook observer for when global presets change in Redscript (add, delete, export)
     Observe("CyberpunkBuildManager.Storage.BuildPresetSystem", "OnGlobalPresetsChanged", function(self)
-        local ok = pcall(savePresetsToDisk)
-        if not ok and self then disableWrites(self, "Unexpected storage error.") end
+        local ok, saved = pcall(savePresetsToDisk)
+        if self and (not ok or not saved) then
+            disableWrites(self, "Write not confirmed. Reload the global library before retrying.")
+        end
     end)
 
     -- Immediate sync if game is already running (e.g. mod reload)

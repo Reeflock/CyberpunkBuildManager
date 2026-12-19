@@ -172,13 +172,14 @@ public class BuildManagerPageController extends inkCustomController {
 
     public func CloseLayer() -> Bool {
         if this.IsModalOpen() { this.HideModal(); return true; }
+        if this.m_search.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); return true; }
         if this.m_more.IsVisible() { this.m_more.SetVisible(false); return true; }
         return false;
     }
 
     public func Navigate(evt: ref<inkPointerEvent>) -> Bool {
         if evt.IsHandled() || (!evt.IsAction(n"prior_menu") && !evt.IsAction(n"next_menu")) { return false; }
-        if !this.IsModalOpen() {
+        if !this.IsModalOpen() && !this.m_search.IsFocused() {
             this.m_inspectorActiveTab = (this.m_inspectorActiveTab + (evt.IsAction(n"next_menu") ? 1 : 3)) % 4;
             this.RefreshInspector();
         }
@@ -203,7 +204,7 @@ public class BuildManagerPageController extends inkCustomController {
         pageBg.Reparent(root);
         this.m_pageBg = pageBg;
 
-        // Main layout container (Horizontal: Left Info/Actions, Right Presets List)
+        // Main layout container (Horizontal: library and inspector)
         let mainLayout: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         mainLayout.SetName(n"MainLayout");
         mainLayout.SetAnchor(inkEAnchor.Fill);
@@ -211,15 +212,15 @@ public class BuildManagerPageController extends inkCustomController {
         mainLayout.SetChildMargin(inkMargin(40.0, 0.0, 40.0, 0.0));
         mainLayout.Reparent(root);
 
-        let rightColumn: ref<inkVerticalPanel> = new inkVerticalPanel();
-        rightColumn.SetWidth(1340.0);
-        rightColumn.Reparent(mainLayout);
+        let libraryColumn: ref<inkVerticalPanel> = new inkVerticalPanel();
+        libraryColumn.SetWidth(1340.0);
+        libraryColumn.Reparent(mainLayout);
         // Storage Mode Selector: THIS SAVE  /  GLOBAL
         let tabRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         tabRow.SetName(n"StorageTabRow");
         tabRow.SetChildMargin(inkMargin(0.0, 0.0, 24.0, 0.0));
         tabRow.SetMargin(inkMargin(0.0, 0.0, 0.0, 20.0));
-        tabRow.Reparent(rightColumn);
+        tabRow.Reparent(libraryColumn);
 
         let thisSaveTabBtn: ref<CompactButton> = CompactButton.Create();
         thisSaveTabBtn.SetName(n"ThisSaveTabBtn");
@@ -248,7 +249,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_globalTabBtn = globalTabBtn;
 
         let actionsPanel: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        actionsPanel.Reparent(rightColumn);
+        actionsPanel.Reparent(libraryColumn);
         this.m_snapshotBtn = CompactButton.Action(actionsPanel, "SAVE BUILD", 420.0, this, n"OnSnapshotClicked");
         this.m_importBtn = CompactButton.Action(actionsPanel, "IMPORT CODE", 420.0, this, n"OnImportClicked");
         CompactButton.Action(actionsPanel, "CURRENT V", 400.0, this, n"OnCurrentClicked");
@@ -290,7 +291,7 @@ public class BuildManagerPageController extends inkCustomController {
         modeTag.SetName(n"InspectorModeTag");
         modeTag.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
         modeTag.SetFontStyle(n"Bold");
-        modeTag.SetFontSize(24);
+        modeTag.SetFontSize(32);
         modeTag.SetLetterCase(textLetterCase.UpperCase);
         modeTag.SetText("[ CURRENT V ]");
         modeTag.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
@@ -303,7 +304,8 @@ public class BuildManagerPageController extends inkCustomController {
         insTitle.SetName(n"InspectorTitle");
         insTitle.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
         insTitle.SetFontStyle(n"Bold");
-        insTitle.SetFontSize(36);
+        insTitle.SetFontSize(42);
+        insTitle.SetWrapping(true, 1860.0);
         insTitle.SetText("CURRENT V");
         insTitle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         insTitle.BindProperty(n"tintColor", n"MainColors.White");
@@ -322,7 +324,7 @@ public class BuildManagerPageController extends inkCustomController {
         insSubTitle.Reparent(insMain);
         this.m_inspectorSubTitle = insSubTitle;
 
-        // Mini-Tabs Navigation Bar (OVERVIEW, PERKS, CHROME, KIT)
+        // Inspector tabs
         let tabBar: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         tabBar.SetName(n"InspectorTabBar");
         tabBar.SetMargin(inkMargin(0.0, 10.0, 0.0, 12.0));
@@ -400,7 +402,7 @@ public class BuildManagerPageController extends inkCustomController {
 
         let filters: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         filters.SetMargin(inkMargin(0.0, 18.0, 0.0, 0.0));
-        filters.Reparent(rightColumn);
+        filters.Reparent(libraryColumn);
         let field: ref<inkCanvas> = new inkCanvas();
         field.SetSize(Vector2(580.0, 84.0));
         field.Reparent(filters);
@@ -423,7 +425,7 @@ public class BuildManagerPageController extends inkCustomController {
         listHeading.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         listHeading.BindProperty(n"tintColor", n"MainColors.White");
         listHeading.SetMargin(inkMargin(0.0, 8.0, 0.0, 18.0));
-        listHeading.Reparent(rightColumn);
+        listHeading.Reparent(libraryColumn);
         this.m_listHeading = listHeading;
 
         // Scrollable viewport for preset item rows (keeps presets 8..50 reachable)
@@ -431,7 +433,7 @@ public class BuildManagerPageController extends inkCustomController {
         listScrollWrapper.SetName(n"ListScrollWrapper");
         listScrollWrapper.SetSize(Vector2(1340.0, 1050.0));
         listScrollWrapper.SetInteractive(true);
-        listScrollWrapper.Reparent(rightColumn);
+        listScrollWrapper.Reparent(libraryColumn);
         this.m_listScrollWrapper = listScrollWrapper;
 
         let scrollArea: ref<inkScrollArea> = new inkScrollArea();
@@ -498,12 +500,12 @@ public class BuildManagerPageController extends inkCustomController {
         emptyText.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         emptyText.BindProperty(n"tintColor", n"MainColors.Grey");
         emptyText.SetWrapping(true, 1250.0);
-        emptyText.Reparent(rightColumn);
+        emptyText.Reparent(libraryColumn);
         this.m_emptyStateText = emptyText;
 
         let danger: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         danger.SetMargin(inkMargin(0.0, 42.0, 0.0, 0.0));
-        danger.Reparent(rightColumn);
+        danger.Reparent(libraryColumn);
         this.m_clearAllBtn = CompactButton.Action(danger, "CLEAR ALL", 350.0, this, n"OnClearAllClicked");
         let statusText: ref<inkText> = new inkText();
         statusText.SetName(n"StatusFeedbackText");
@@ -516,7 +518,7 @@ public class BuildManagerPageController extends inkCustomController {
         statusText.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         statusText.BindProperty(n"tintColor", n"MainColors.Blue");
         statusText.SetVisible(false);
-        statusText.Reparent(rightColumn);
+        statusText.Reparent(libraryColumn);
         this.m_statusText = statusText;
 
         // --- MODAL DIALOG OVERLAY (Confirmations, Naming, Renaming) ---
@@ -784,8 +786,21 @@ public class BuildManagerPageController extends inkCustomController {
         return -1;
     }
 
+    private func LibraryContents() -> String {
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+        let rows: array<ref<BuildPreset>> = this.m_isGlobalView ? system.GetGlobalPresets() : system.GetPresets();
+        let result: String = "";
+        for row in rows {
+            let data: String = row.SerializeToString();
+            result += ToString(StrLen(data)) + ":" + data;
+        }
+        return result;
+    }
+
     private func OpenDialog() {
+        if this.m_search.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); }
         this.m_modalTargetIsGlobal = this.m_isGlobalView;
+        if this.m_modalMode == 5 { this.m_confirmedData = this.LibraryContents(); }
         if this.m_modalMode == 2 || this.m_modalMode == 3 || this.m_modalMode == 4 || this.m_modalMode == 8 {
             this.m_modalTargetPreset = this.m_inspectedPreset;
             if this.Resolve(this.m_modalTargetPreset, this.m_selectedGlobal) < 0 { this.HideModal(); return; }
@@ -836,10 +851,11 @@ public class BuildManagerPageController extends inkCustomController {
             return;
         }
 
-        this.m_footer.SetVisible(this.SelectedIndex() >= 0);
+        if this.SelectedIndex() < 0 { this.m_inspectedPreset = null; }
+        this.m_footer.SetVisible(IsDefined(this.m_inspectedPreset));
         this.m_more.SetVisible(false);
         this.m_transfer.SetText(this.m_isGlobalView ? "COPY TO SAVE" : "EXPORT");
-        this.m_bodyScroll.SetScrollPosition(0.0);
+        if IsDefined(this.m_bodyScroll) { this.m_bodyScroll.SetScrollPosition(0.0); }
         this.m_inspectorContent.RemoveAllChildren();
 
         let targetPreset: ref<BuildPreset>;
@@ -860,37 +876,14 @@ public class BuildManagerPageController extends inkCustomController {
             return;
         }
 
-        // Update Header & Border
-        let themeColor: CName;
+        let themeColor: CName = n"MainColors.Blue";
+        this.m_inspectorBorder.BindProperty(n"tintColor", themeColor);
+        this.m_inspectorTitle.SetText(isInspectingV ? "CURRENT V" : targetPreset.GetPresetName());
         if isInspectingV {
-            if targetPreset.HasExpandedSlots() {
-                this.m_inspectorModeTag.SetText("[ CURRENT V • MODDED ]");
-            } else {
-                this.m_inspectorModeTag.SetText("[ CURRENT V ]");
-            }
-            this.m_inspectorModeTag.BindProperty(n"tintColor", n"MainColors.Red");
-            this.m_inspectorBorder.BindProperty(n"tintColor", n"MainColors.Red");
-            this.m_inspectorTitle.SetText("CURRENT V");
-            this.m_inspectorSubTitle.SetText("Equipped now");
-            themeColor = n"MainColors.Red";
-        } else {
-            if targetPreset.HasExpandedSlots() {
-                this.m_inspectorModeTag.SetText("[ SAVED BUILD • MODDED ]");
-            } else {
-                this.m_inspectorModeTag.SetText("[ SAVED BUILD ]");
-            }
-            themeColor = this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue";
+            this.m_inspectorModeTag.SetText(targetPreset.HasExpandedSlots() ? "EQUIPPED / MODDED" : "EQUIPPED");
             this.m_inspectorModeTag.BindProperty(n"tintColor", themeColor);
-            this.m_inspectorBorder.BindProperty(n"tintColor", themeColor);
-            this.m_inspectorTitle.SetText(targetPreset.GetPresetName());
-            let subStr: String = targetPreset.GetCapacityText();
-            let timeStr: String = targetPreset.GetTimestamp();
-            if StrLen(timeStr) > 0 {
-                subStr += "   •   " + timeStr;
-            }
-            this.m_inspectorSubTitle.SetText(subStr);
+            this.m_inspectorSubTitle.SetText(targetPreset.GetCapacityText());
         }
-
         this.m_compareButton.SetVisible(!isInspectingV);
         if isInspectingV { this.m_compare = false; }
         this.m_compareButton.SetText(this.m_compare ? "COMPARE ON" : "COMPARE OFF");
@@ -905,7 +898,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         // Highlight Active Mini-Tab Button
-        let activeColor: CName = isInspectingV ? n"MainColors.Red" : (this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Blue");
+        let activeColor: CName = n"MainColors.Blue";
 
         this.m_inspectorTabOverviewBtn.SetTextColor((this.m_inspectorActiveTab == 0) ? activeColor : n"MainColors.Grey");
         this.m_inspectorTabPerksBtn.SetTextColor((this.m_inspectorActiveTab == 1) ? activeColor : n"MainColors.Grey");
@@ -1230,7 +1223,7 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_globalAvailable: Bool;
 
     protected cb func OnSearchInput(widget: wref<inkWidget>) {
-        this.m_scrollController.SetScrollPosition(0.0);
+        if IsDefined(this.m_scrollController) { this.m_scrollController.SetScrollPosition(0.0); }
         this.RenderList();
     }
 
@@ -1258,6 +1251,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func RenderList() {
+        if !IsDefined(this.m_listContainer) { return; }
         let query: String = StrLower(BuildPresetSystem.Trim(this.m_search.GetText()));
         let visible: array<ref<BuildPreset>>;
         let i: Int32 = 0;
@@ -1279,6 +1273,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_thisSaveTabBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Grey" : n"MainColors.Blue");
         this.m_globalTabBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Blue" : n"MainColors.Grey");
         this.m_listHeading.SetText("Search builds and gear   /   " + ToString(ArraySize(visible)) + " of " + ToString(ArraySize(this.m_records)));
+        this.m_clearAllBtn.SetDisabled(ArraySize(this.m_records) == 0 || (this.m_isGlobalView && !this.m_globalAvailable));
         this.m_emptyStateText.SetVisible(ArraySize(visible) == 0);
         this.m_listScrollWrapper.SetVisible(ArraySize(visible) > 0);
         if this.m_isGlobalView && !this.m_globalAvailable {
@@ -1432,7 +1427,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
     }
 
-    // Called by PresetListItemController when player clicks "RENAME" on a preset card
+    // Inspector action when player clicks "RENAME" on a preset card
     public func OnPresetRenameRequested(index: Int32, currentName: String, isGlobal: Bool) {
         let player: ref<PlayerPuppet> = this.GetPlayer();
         this.m_modalMode = 2;
@@ -1474,6 +1469,8 @@ public class BuildManagerPageController extends inkCustomController {
                 this.ShowStatus("PRESET EXPORTED TO GLOBAL LOADOUTS", 0);
                 if IsDefined(player) { GameObject.PlaySoundEvent(player, n"ui_menu_item_select"); }
                 this.UpdateOverview();
+            } else {
+                this.ShowStatus("Export failed. Check global storage.", 2);
             }
         }
     }
@@ -1573,7 +1570,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
     }
 
-    // Called by PresetListItemController when player clicks "CODE" on a preset card
+    // Inspector action when player clicks "CODE" on a preset card
     public func OnPresetCopyCodeRequested(preset: ref<BuildPreset>) {
         if !IsDefined(preset) { return; }
         let code: String = preset.ExportToBuildCode();
@@ -1595,11 +1592,12 @@ public class BuildManagerPageController extends inkCustomController {
     // Triggered when "CLEAR ALL" button is clicked (Left Column)
     protected cb func OnClearAllClicked(widget: wref<inkWidget>) {
         let player: ref<PlayerPuppet> = this.GetPlayer();
+        if ArraySize(this.m_records) == 0 || (this.m_isGlobalView && !this.m_globalAvailable) { return; }
         this.m_modalMode = 5;
         let targetLabel: String = this.m_isGlobalView ? "ALL GLOBAL PRESETS" : "ALL LOCAL PRESETS";
         this.m_modalTitle.SetText("CLEAR ALL PRESETS?");
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
-        this.m_modalMessage.SetText("Are you sure you want to delete " + targetLabel + "?\n\nAll saved loadouts in this view will be permanently removed.");
+        this.m_modalMessage.SetText("Are you sure you want to delete " + targetLabel + "?\n\nThis deletes the entire library, including pinned builds and hidden search results.");
         this.m_modalInputContainer.SetVisible(false);
         this.m_modalTogglesRow.SetVisible(false);
         this.m_modalConfirmBtn.SetText("CLEAR ALL");
@@ -1613,7 +1611,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
     }
 
-    // Called by PresetListItemController when player clicks "LOAD" on a preset
+    // Inspector action when player clicks "LOAD" on a preset
     public func OnPresetLoadRequested(preset: ref<BuildPreset>) {
         let player: ref<PlayerPuppet> = this.GetPlayer();
         if !IsDefined(preset) || !IsDefined(player) {
@@ -1689,7 +1687,7 @@ public class BuildManagerPageController extends inkCustomController {
         if audit.hasQuickhacks {
             msg += "• Cyberdeck Quickhacks: " + ToString(audit.totalQuickhacks) + " programs in preset";
             if !audit.isDeckEquipped {
-                msg += " [SKIPPED - No Cyberdeck equipped]\n";
+                msg += " [SKIPPED - No compatible target deck]\n";
             } else if audit.missingQuickhacksCount > 0 {
                 msg += " [" + ToString(audit.readyQuickhacks + audit.fallbackQuickhacks) + "/" + ToString(audit.totalQuickhacks) + " ready, " + ToString(audit.missingQuickhacksCount) + " MISSING]\n";
                 msg += "  Missing: ";
@@ -1743,6 +1741,7 @@ public class BuildManagerPageController extends inkCustomController {
 
         msg += "\nSelect load method: STANDARD LOAD uses only your current points & inventory.";
 
+        if audit.substitutions > 0 { msg += "\nSubstitutions: " + ToString(audit.substitutions); }
         this.m_modalMessage.SetText(msg);
         this.m_modalInputContainer.SetVisible(false);
         this.m_modalTogglesRow.SetVisible(false);
@@ -1761,7 +1760,7 @@ public class BuildManagerPageController extends inkCustomController {
         GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
     }
 
-    // Called by PresetListItemController when player clicks "DELETE" on a preset
+    // Inspector action when player clicks "DELETE" on a preset
     public func OnPresetDeleteRequested(index: Int32) {
         let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
@@ -1815,6 +1814,21 @@ public class BuildManagerPageController extends inkCustomController {
                 return;
             }
         }
+        if this.m_modalMode == 5 && NotEquals(this.m_confirmedData, this.LibraryContents()) {
+            this.HideModal();
+            this.ShowStatus("Library changed. Review all builds again.", 2);
+            this.RefreshList();
+            return;
+        }
+        if this.m_modalMode == 3 || this.m_modalMode == 6 {
+            let latest: ref<BuildPresetAudit> = BuildPresetManager.AuditPreset(player, this.m_modalTargetPreset);
+            if !latest.SamePlan(this.m_modalTargetAudit) {
+                this.RefreshInspector();
+                this.OnPresetLoadRequested(this.m_modalTargetPreset);
+                this.m_modalTitle.SetText((this.m_isGlobalView ? "GLOBAL / " : "THIS SAVE / ") + this.m_modalTargetPreset.GetPresetName() + " / REVIEW CHANGES");
+                return;
+            }
+        }
         switch this.m_modalMode {
             case 8:
                 this.HideModal();
@@ -1859,7 +1873,11 @@ public class BuildManagerPageController extends inkCustomController {
                     }
                     this.m_modalOverlay.SetVisible(false);
                     if this.m_modalTargetIsGlobal {
-                        system.RenameGlobalPreset(this.m_modalTargetIndex, newName);
+                        if !system.RenameGlobalPreset(this.m_modalTargetIndex, newName) {
+                            this.ShowStatus("Rename failed. Check global storage.", 2);
+                            this.HideModal();
+                            return;
+                        }
                         this.ShowStatus("GLOBAL PRESET RENAMED: " + newName, 0);
                     } else {
                         system.RenamePreset(this.m_modalTargetIndex, newName);
@@ -1917,7 +1935,7 @@ public class BuildManagerPageController extends inkCustomController {
                         }
                         this.RefreshList();
                     } else {
-                        this.ShowStatus("PRESET STORAGE FULL - CANNOT IMPORT", 2);
+                        this.ShowStatus("IMPORT FAILED - CHECK STORAGE", 2);
                         if IsDefined(player) {
                             GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
                         }
@@ -1940,7 +1958,7 @@ public class BuildManagerPageController extends inkCustomController {
     private func ShowForceLoadWarning() {
         let player: ref<PlayerPuppet> = this.GetPlayer();
         this.m_modalMode = 6;
-        this.m_modalTitle.SetText("[ FORCE LOAD: AUTO-GRANT REQUIREMENTS ]");
+        this.m_modalTitle.SetText(this.m_isGlobalView ? "FORCE LOAD / GLOBAL" : "FORCE LOAD / THIS SAVE");
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
 
         let warnMsg: String = "Force Load equips this entire build by automatically granting what your character is missing:\n\n";
@@ -1949,7 +1967,7 @@ public class BuildManagerPageController extends inkCustomController {
         warnMsg += "• Grants are permanent. Capacity is calculated after adding available gear and applying perks.\n\n";
         warnMsg += "(If you only want to use your existing points and gear, choose Standard Load instead).";
 
-        this.m_modalMessage.SetText(warnMsg);
+        this.m_modalMessage.SetText(this.m_modalTargetPreset.GetPresetName() + "\n" + warnMsg);
         this.m_modalInputContainer.SetVisible(false);
         this.m_modalTogglesRow.SetVisible(false);
         this.m_modalForceRow.SetVisible(false);
@@ -2027,7 +2045,7 @@ public class BuildManagerPageController extends inkCustomController {
                         this.ShowStatus("SNAPSHOT SAVED TO GLOBAL: " + finalName, 0);
                     }
                 } else {
-                    this.ShowStatus("FAILED: GLOBAL PRESET LIMIT REACHED (50 max)", 2);
+                    this.ShowStatus("GLOBAL SAVE FAILED - CHECK STORAGE", 2);
                     GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
                     return;
                 }
@@ -2103,6 +2121,7 @@ public class BuildManagerPageController extends inkCustomController {
         if IsDefined(system) {
             if this.m_isGlobalView {
                 system.DeleteGlobalPreset(index);
+                if !system.IsCETAvailable() { this.ShowStatus("Delete failed. Check global storage.", 2); return; }
                 this.ShowStatus("GLOBAL PRESET DELETED", 1);
             } else {
                 system.DeletePreset(index);
@@ -2125,6 +2144,7 @@ public class BuildManagerPageController extends inkCustomController {
         if IsDefined(system) {
             if this.m_isGlobalView {
                 system.ClearGlobalPresets();
+                if !system.IsCETAvailable() { this.ShowStatus("Clear failed. Check global storage.", 2); return; }
                 this.ShowStatus("ALL GLOBAL PRESETS CLEARED", 1);
             } else {
                 system.ClearAll();

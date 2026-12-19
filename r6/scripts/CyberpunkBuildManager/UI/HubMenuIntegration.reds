@@ -60,6 +60,7 @@ protected cb func OnOpenMenuRequest(evt: ref<OpenMenuRequest>) -> Bool {
         this.m_subMenuCtrl.SetActive(true);
         this.m_menuCtrl.SetActive(false);
         this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
+        this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
         this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
     } else {
         if IsDefined(this.m_buildManagerPage) && this.m_buildManagerPage.GetRootWidget().IsVisible() {
@@ -68,7 +69,7 @@ protected cb func OnOpenMenuRequest(evt: ref<OpenMenuRequest>) -> Bool {
             }
             this.m_buildManagerPage.GetRootWidget().SetVisible(false);
             this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBuildNavigation");
-        this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
+            this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnButtonRelease");
         }
     }
 

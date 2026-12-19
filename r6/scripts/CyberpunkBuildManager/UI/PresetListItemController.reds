@@ -18,7 +18,7 @@ public class PresetListItemController extends inkCustomController {
     private let m_nameText: wref<inkText>;
     private let m_border: wref<inkRectangle>;
     private let m_bg: wref<inkRectangle>;
-    private let m_isSelected: Bool;
+
     protected cb func OnCreate() {
         let root: ref<inkCanvas> = new inkCanvas();
         root.SetName(n"PresetItemRoot");
@@ -78,7 +78,6 @@ public class PresetListItemController extends inkCustomController {
     }
 
     public func SetSelected(isSelected: Bool) -> Void {
-        this.m_isSelected = isSelected;
         let label: String = this.m_preset.GetPresetName();
         if StrLen(label) > 52 { label = StrLeft(label, 49) + "..."; }
         this.m_nameText.SetText((this.m_preset.pinned ? "[PIN]  " : "") + label);

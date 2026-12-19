@@ -38,7 +38,7 @@ class GlobalStorage(unittest.TestCase):
             CName = {new=function(s) return s end}
             function registerForEvent(name, fn) _G[name] = fn end
             function Observe(_, name, fn) _G[name] = fn end
-            function save() table.insert(system.list, "new|time"); OnGlobalPresetsChanged() end
+            function save() table.insert(system.list, "new|time"); OnGlobalPresetsChanged(system) end
         """)
         self.lua.execute(SOURCE.read_text(encoding="utf-8"))
 
@@ -58,6 +58,12 @@ class GlobalStorage(unittest.TestCase):
         self.assertEqual(Path("presets.json.bak").read_bytes(), first)
         self.assertEqual(len(json.loads(self.file.read_text())), 2)
         self.assertEqual(Path("presets.json.tmp").read_bytes(), self.file.read_bytes())
+
+    def test_unexpected_write_error(self):
+        self.file.write_text('["old"]')
+        self.lua.execute('onInit(); io.open=function() error("I/O failure") end; save()')
+        self.assertTrue(self.lua.eval("system.disabled"))
+        self.assertEqual(self.file.read_text(), '["old"]')
 
     def test_invalid_input(self):
         for raw in ("", "{", '["valid",42]', '["invalid"]', '{"unknown":1}'):

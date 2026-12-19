@@ -26,6 +26,13 @@ public func GetPerkAttributeTree(perkType: gamedataNewPerkType) -> gamedataAttri
         }
         i += 1;
     }
+    // A saved perk can be absent from the current character's unlocked list.
+    let key: String = EnumValueToString("gamedataNewPerkType", Cast<Int64>(EnumInt(perkType)));
+    if Equals(StrLeft(key, 5), "Body_") { return gamedataAttributeDataType.BodyAttributeData; }
+    if Equals(StrLeft(key, 9), "Reflexes_") { return gamedataAttributeDataType.ReflexesAttributeData; }
+    if Equals(StrLeft(key, 5), "Tech_") { return gamedataAttributeDataType.TechnicalAbilityAttributeData; }
+    if Equals(StrLeft(key, 13), "Intelligence_") || Equals(StrLeft(key, 4), "Int_") { return gamedataAttributeDataType.IntelligenceAttributeData; }
+    if Equals(StrLeft(key, 5), "Cool_") { return gamedataAttributeDataType.CoolAttributeData; }
     return gamedataAttributeDataType.Invalid;
 }
 
