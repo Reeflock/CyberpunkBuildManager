@@ -309,7 +309,7 @@ public class PresetListItemController extends inkCustomController {
     protected cb func OnCardClicked(evt: ref<inkPointerEvent>) {
         if evt.IsAction(n"click") && !evt.IsHandled() {
             if IsDefined(this.m_parent) && IsDefined(this.m_preset) {
-                this.m_parent.OnPresetCardSelected(this.m_preset, this);
+                if this.m_parent.Resolve(this.m_preset, this.m_isGlobal) >= 0 { this.m_parent.OnPresetCardSelected(this.m_preset, this); }
             }
         }
     }
@@ -347,7 +347,7 @@ public class PresetListItemController extends inkCustomController {
 
     protected cb func OnRenameClicked(widget: wref<inkWidget>) {
         if IsDefined(this.m_parent) && IsDefined(this.m_preset) {
-            this.m_parent.OnPresetRenameRequested(this.m_index, this.m_preset.GetPresetName(), this.m_isGlobal);
+            this.m_parent.OnPresetRenameRequested(this.m_parent.Resolve(this.m_preset, this.m_isGlobal), this.m_preset.GetPresetName(), this.m_isGlobal);
         }
     }
 
@@ -359,16 +359,16 @@ public class PresetListItemController extends inkCustomController {
 
     protected cb func OnDeleteClicked(widget: wref<inkWidget>) {
         if IsDefined(this.m_parent) {
-            this.m_parent.OnPresetDeleteRequested(this.m_index);
+            this.m_parent.OnPresetDeleteRequested(this.m_parent.Resolve(this.m_preset, this.m_isGlobal));
         }
     }
 
     protected cb func OnActionClicked(widget: wref<inkWidget>) {
         if IsDefined(this.m_parent) {
             if this.m_isGlobal {
-                this.m_parent.OnPresetCopyRequested(this.m_index);
+                this.m_parent.OnPresetCopyRequested(this.m_parent.Resolve(this.m_preset, this.m_isGlobal));
             } else {
-                this.m_parent.OnPresetExportRequested(this.m_index);
+                this.m_parent.OnPresetExportRequested(this.m_parent.Resolve(this.m_preset, this.m_isGlobal));
             }
         }
     }

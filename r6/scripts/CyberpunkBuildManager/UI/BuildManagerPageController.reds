@@ -685,6 +685,31 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     // Preset Card Selection Callback (Hooked from PresetListItemController)
+    private let m_selectedGlobal: Bool;
+    private let m_confirmedData: String;
+
+    public func Resolve(record: ref<BuildPreset>, globalView: Bool) -> Int32 {
+        let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
+        if !IsDefined(record) || !IsDefined(system) || NotEquals(globalView, this.m_isGlobalView) { return -1; }
+        let records: array<ref<BuildPreset>> = globalView ? system.GetGlobalPresets() : system.GetPresets();
+        let i: Int32 = 0;
+        while i < ArraySize(records) {
+            if Equals(records[i], record) { return i; }
+            i += 1;
+        }
+        return -1;
+    }
+
+    private func OpenDialog() {
+        this.m_modalTargetIsGlobal = this.m_isGlobalView;
+        if this.m_modalMode == 2 || this.m_modalMode == 3 || this.m_modalMode == 4 || this.m_modalMode == 8 {
+            this.m_modalTargetPreset = this.m_inspectedPreset;
+            if this.Resolve(this.m_modalTargetPreset, this.m_selectedGlobal) < 0 { this.HideModal(); return; }
+            this.m_confirmedData = this.m_modalTargetPreset.SerializeToString();
+        }
+        this.m_modalOverlay.SetVisible(true);
+    }
+
     public func OnPresetCardSelected(preset: ref<BuildPreset>, card: ref<PresetListItemController>) {
         let player: ref<PlayerPuppet> = this.GetPlayer();
         if Equals(this.m_selectedCard, card) {
@@ -700,6 +725,7 @@ public class BuildManagerPageController extends inkCustomController {
             if IsDefined(this.m_selectedCard) {
                 this.m_selectedCard.SetSelected(false);
             }
+            this.m_selectedGlobal = this.m_isGlobalView;
             this.m_selectedCard = card;
             this.m_inspectedPreset = preset;
             card.SetSelected(true);
@@ -749,7 +775,7 @@ public class BuildManagerPageController extends inkCustomController {
         let themeColor: CName;
         if isInspectingV {
             if targetPreset.HasExpandedSlots() {
-                this.m_inspectorModeTag.SetText("[ ACTIVE CHARACTER TELEMETRY • MODDED ]");
+                this.m_inspectorModeTag.SetText("[ ACTIVE CHARACTER TELEMETRY â€¢ MODDED ]");
             } else {
                 this.m_inspectorModeTag.SetText("[ ACTIVE CHARACTER TELEMETRY ]");
             }
@@ -760,7 +786,7 @@ public class BuildManagerPageController extends inkCustomController {
             themeColor = n"MainColors.Red";
         } else {
             if targetPreset.HasExpandedSlots() {
-                this.m_inspectorModeTag.SetText("[ PRESET BLUEPRINT • MODDED ]");
+                this.m_inspectorModeTag.SetText("[ PRESET BLUEPRINT â€¢ MODDED ]");
             } else {
                 this.m_inspectorModeTag.SetText("[ PRESET BLUEPRINT ]");
             }
@@ -771,7 +797,7 @@ public class BuildManagerPageController extends inkCustomController {
             let subStr: String = targetPreset.GetCapacityText();
             let timeStr: String = targetPreset.GetTimestamp();
             if StrLen(timeStr) > 0 {
-                subStr += "   •   " + timeStr;
+                subStr += "   â€¢   " + timeStr;
             }
             this.m_inspectorSubTitle.SetText(subStr);
         }
@@ -848,25 +874,25 @@ public class BuildManagerPageController extends inkCustomController {
         let relicPoints: Int32 = preset.GetTotalRequiredRelicPoints();
         let progStr: String = "Perks: " + ToString(perkPoints) + " pts invested";
         if relicPoints > 0 {
-            progStr += "  •  Relic: " + ToString(relicPoints) + " pts";
+            progStr += "  â€¢  Relic: " + ToString(relicPoints) + " pts";
         }
         this.AddInspectorLabel(progStr, 28, n"Medium", n"MainColors.White");
 
         this.AddInspectorSpacer(12.0);
 
         this.AddInspectorLabel("SAVED BLUEPRINT MODULES", 28, n"Bold", themeColor, true);
-        this.AddInspectorLabel("• Cyberware: " + ToString(ArraySize(preset.cyberware)) + " installed pieces", 28, n"Medium", n"MainColors.White");
+        this.AddInspectorLabel("â€¢ Cyberware: " + ToString(ArraySize(preset.cyberware)) + " installed pieces", 28, n"Medium", n"MainColors.White");
 
         if preset.HasWeapons() {
-            this.AddInspectorLabel("• Arsenal: " + ToString(ArraySize(preset.weapons)) + " weapons + tactical quickslots", 28, n"Medium", n"MainColors.White");
+            this.AddInspectorLabel("â€¢ Arsenal: " + ToString(ArraySize(preset.weapons)) + " weapons + tactical quickslots", 28, n"Medium", n"MainColors.White");
         } else {
-            this.AddInspectorLabel("• Arsenal: No weapons included in preset", 28, n"Medium", n"MainColors.Grey");
+            this.AddInspectorLabel("â€¢ Arsenal: No weapons included in preset", 28, n"Medium", n"MainColors.Grey");
         }
 
         if preset.HasQuickhacks() {
-            this.AddInspectorLabel("• Cyberdeck: " + ToString(preset.QuickhackCount()) + " quickhacks loaded", 28, n"Medium", n"MainColors.White");
+            this.AddInspectorLabel("â€¢ Cyberdeck: " + ToString(preset.QuickhackCount()) + " quickhacks loaded", 28, n"Medium", n"MainColors.White");
         } else {
-            this.AddInspectorLabel("• Cyberdeck: No quickhacks included in preset", 28, n"Medium", n"MainColors.Grey");
+            this.AddInspectorLabel("â€¢ Cyberdeck: No quickhacks included in preset", 28, n"Medium", n"MainColors.Grey");
         }
 
         // Direct Load button inside the inspector dock when inspecting a preset
@@ -928,11 +954,11 @@ public class BuildManagerPageController extends inkCustomController {
             let i: Int32 = 0;
             let limit: Int32 = (kCount > 10) ? 10 : kCount;
             while i < limit {
-                this.AddInspectorLabel("• " + keystones[i], 26, n"Bold", n"MainColors.White");
+                this.AddInspectorLabel("â€¢ " + keystones[i], 26, n"Bold", n"MainColors.White");
                 i += 1;
             }
             if kCount > 10 {
-                this.AddInspectorLabel("• ... and " + ToString(kCount - 10) + " more", 24, n"Medium", n"MainColors.Grey");
+                this.AddInspectorLabel("â€¢ ... and " + ToString(kCount - 10) + " more", 24, n"Medium", n"MainColors.Grey");
             }
         }
     }
@@ -957,7 +983,7 @@ public class BuildManagerPageController extends inkCustomController {
             let legsStr: String = BuildPresetInspector.FormatCyberwareArea(preset.cyberware, gamedataEquipmentArea.LegsCW);
             if !Equals(legsStr, "None equipped") {
                 if !Equals(contentStr, "None equipped") {
-                    contentStr += "  •  " + legsStr;
+                    contentStr += "  â€¢  " + legsStr;
                 } else {
                     contentStr = legsStr;
                 }
@@ -990,7 +1016,7 @@ public class BuildManagerPageController extends inkCustomController {
                 else if preset.weapons[i].slotIndex == 1 { slotName = "Slot 2 (Secondary)"; }
                 else if preset.weapons[i].slotIndex == 2 { slotName = "Slot 3 (Sidearm)"; }
                 let wName: String = BuildPresetInspector.FormatWeaponName(preset.weapons[i].itemID);
-                this.AddInspectorLabel("• " + slotName + ": " + wName, 26, n"Medium", n"MainColors.White");
+                this.AddInspectorLabel("â€¢ " + slotName + ": " + wName, 26, n"Medium", n"MainColors.White");
                 i += 1;
             }
         }
@@ -1009,7 +1035,7 @@ public class BuildManagerPageController extends inkCustomController {
                 if preset.quickslots[j].slotType == 0 { qsLabel = "Consumable (Healing/Stim)"; }
                 else if preset.quickslots[j].slotType == 1 { qsLabel = "Combat Gadget (Grenade/Camo)"; }
                 let qsName: String = BuildPresetInspector.FormatWeaponName(preset.quickslots[j].itemID);
-                this.AddInspectorLabel("• " + qsLabel + ": " + qsName, 26, n"Medium", n"MainColors.White");
+                this.AddInspectorLabel("â€¢ " + qsLabel + ": " + qsName, 26, n"Medium", n"MainColors.White");
                 j += 1;
             }
         }
@@ -1025,7 +1051,7 @@ public class BuildManagerPageController extends inkCustomController {
             let k: Int32 = 0;
             while k < qhCount {
                 let qhName: String = TDBID.IsValid(preset.quickhacks[k]) ? BuildPresetInspector.FormatQuickhackName(preset.quickhacks[k]) : "Empty";
-                this.AddInspectorLabel("• Slot " + ToString(k + 1) + ": " + qhName, 26, n"Medium", n"MainColors.White");
+                this.AddInspectorLabel("â€¢ Slot " + ToString(k + 1) + ": " + qhName, 26, n"Medium", n"MainColors.White");
                 k += 1;
             }
         }
@@ -1066,11 +1092,7 @@ public class BuildManagerPageController extends inkCustomController {
             this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Active V", true, true);
         }
 
-        let savedInspectedName: CName = n"";
-        if IsDefined(this.m_inspectedPreset) {
-            savedInspectedName = this.m_inspectedPreset.name;
-        }
-
+        let previous: ref<BuildPreset> = this.m_inspectedPreset;
         // Clear existing card widgets
         this.m_listContainer.RemoveAllChildren();
         this.m_inspectedPreset = null;
@@ -1143,7 +1165,7 @@ public class BuildManagerPageController extends inkCustomController {
                 let itemController: ref<PresetListItemController> = PresetListItemController.Create();
                 itemController.Setup(globalPresets[i], i, true, this);
                 itemController.Reparent(this.m_listContainer);
-                if IsNameValid(savedInspectedName) && Equals(globalPresets[i].name, savedInspectedName) {
+                if Equals(previous, globalPresets[i]) {
                     this.m_inspectedPreset = globalPresets[i];
                     this.m_selectedCard = itemController;
                     itemController.SetSelected(true);
@@ -1171,7 +1193,7 @@ public class BuildManagerPageController extends inkCustomController {
                 let itemController: ref<PresetListItemController> = PresetListItemController.Create();
                 itemController.Setup(localPresets[i], i, false, this);
                 itemController.Reparent(this.m_listContainer);
-                if IsNameValid(savedInspectedName) && Equals(localPresets[i].name, savedInspectedName) {
+                if Equals(previous, localPresets[i]) {
                     this.m_inspectedPreset = localPresets[i];
                     this.m_selectedCard = itemController;
                     itemController.SetSelected(true);
@@ -1269,7 +1291,7 @@ public class BuildManagerPageController extends inkCustomController {
             this.m_modalForceRow.SetVisible(false);
             this.m_modalCancelBtn.SetText("CANCEL");
             this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
-            this.m_modalOverlay.SetVisible(true);
+            this.OpenDialog();
             GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
         }
     }
@@ -1302,7 +1324,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalMode = 2;
         this.m_modalTargetIndex = index;
         this.m_modalTargetIsGlobal = isGlobal;
-        this.m_modalTitle.SetText("RENAME PRESET");
+        this.m_modalTitle.SetText((this.m_isGlobalView ? "GLOBAL / " : "THIS SAVE / ") + "RENAME PRESET");
         this.m_modalTitle.BindProperty(n"tintColor", isGlobal ? n"MainColors.Yellow" : n"MainColors.Blue");
         this.m_modalMessage.SetText("Enter a new name for preset: " + currentName);
         this.m_modalInput.SetText(currentName);
@@ -1313,7 +1335,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalForceRow.SetVisible(false);
         this.m_modalCancelBtn.SetText("CANCEL");
         this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
-        this.m_modalOverlay.SetVisible(true);
+        this.OpenDialog();
         if IsDefined(player) {
             GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
         }
@@ -1403,12 +1425,12 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Blue");
 
         let msg: String = "Build Name: " + candidate.GetPresetName() + "\n";
-        msg += "Attributes: BODY " + ToString(candidate.body) + " • REF " + ToString(candidate.reflexes) + " • TECH " + ToString(candidate.technicalAbility) + " • INT " + ToString(candidate.intelligence) + " • COOL " + ToString(candidate.cool) + "\n";
+        msg += "Attributes: BODY " + ToString(candidate.body) + " â€¢ REF " + ToString(candidate.reflexes) + " â€¢ TECH " + ToString(candidate.technicalAbility) + " â€¢ INT " + ToString(candidate.intelligence) + " â€¢ COOL " + ToString(candidate.cool) + "\n";
         msg += "Perks: " + ToString(candidate.GetTotalRequiredPerkPoints()) + " pts";
         if candidate.GetTotalRequiredRelicPoints() > 0 {
-            msg += " • Relic: " + ToString(candidate.GetTotalRequiredRelicPoints()) + " pts";
+            msg += " â€¢ Relic: " + ToString(candidate.GetTotalRequiredRelicPoints()) + " pts";
         }
-        msg += " • Cyberware: " + ToString(ArraySize(candidate.cyberware)) + " items\n";
+        msg += " â€¢ Cyberware: " + ToString(ArraySize(candidate.cyberware)) + " items\n";
 
         if result.HasMissingItems() {
             msg += "\n[NOTICE] " + ToString(result.missingItemsCount) + " items not installed in game depot (mod/DLC required). Missing items will be safely skipped.\n";
@@ -1431,7 +1453,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalCancelBtn.SetText("CANCEL");
         this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
 
-        this.m_modalOverlay.SetVisible(true);
+        this.OpenDialog();
         if IsDefined(player) {
             GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
         }
@@ -1471,7 +1493,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalForceRow.SetVisible(false);
         this.m_modalCancelBtn.SetText("CANCEL");
         this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
-        this.m_modalOverlay.SetVisible(true);
+        this.OpenDialog();
         if IsDefined(player) {
             GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
         }
@@ -1490,18 +1512,18 @@ public class BuildManagerPageController extends inkCustomController {
 
         this.m_modalMode = 3;
         this.m_modalTargetPreset = preset;
-        this.m_modalTitle.SetText("LOAD PRESET: " + preset.GetPresetName());
+        this.m_modalTitle.SetText((this.m_isGlobalView ? "GLOBAL / " : "THIS SAVE / ") + "LOAD PRESET: " + preset.GetPresetName());
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Blue");
 
         let msg: String = "PRE-LOAD AUDIT REPORT:\n";
-        msg += "• Attributes: Required " + ToString(audit.requiredAttr) + " pts | Available " + ToString(audit.availableAttr) + " pts";
+        msg += "â€¢ Attributes: Required " + ToString(audit.requiredAttr) + " pts | Available " + ToString(audit.availableAttr) + " pts";
         if audit.missingAttr > 0 {
             msg += " [MISSING: " + ToString(audit.missingAttr) + "]\n";
         } else {
             msg += " [MET]\n";
         }
 
-        msg += "• Primary Perks: Required " + ToString(audit.requiredPerks) + " pts | Available " + ToString(audit.availablePerks) + " pts";
+        msg += "â€¢ Primary Perks: Required " + ToString(audit.requiredPerks) + " pts | Available " + ToString(audit.availablePerks) + " pts";
         if audit.missingPerks > 0 {
             msg += " [MISSING: " + ToString(audit.missingPerks) + "]\n";
         } else {
@@ -1509,7 +1531,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if audit.requiredRelic > 0 {
-            msg += "• Relic: Required " + ToString(audit.requiredRelic) + " pts | Available " + ToString(audit.availableRelic) + " pts";
+            msg += "â€¢ Relic: Required " + ToString(audit.requiredRelic) + " pts | Available " + ToString(audit.availableRelic) + " pts";
             if audit.isRelicTreeLocked {
                 msg += " [TREE LOCKED]\n";
             } else if audit.missingRelic > 0 {
@@ -1520,7 +1542,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if audit.requiredCapacity > 0 {
-            msg += "• Standard Load CW Capacity: Needed " + ToString(audit.requiredCapacity) + " | Ceiling " + ToString(audit.effectiveCeiling);
+            msg += "â€¢ Standard Load CW Capacity: Needed " + ToString(audit.requiredCapacity) + " | Ceiling " + ToString(audit.effectiveCeiling);
             if audit.hasEdgerunner {
                 msg += " (+50 Edgerunner)";
             }
@@ -1531,7 +1553,7 @@ public class BuildManagerPageController extends inkCustomController {
             }
         }
 
-        msg += "• Cyberware Items: " + ToString(audit.ownedCyberware) + "/" + ToString(audit.totalCyberware) + " owned in inventory";
+        msg += "â€¢ Cyberware Items: " + ToString(audit.ownedCyberware) + "/" + ToString(audit.totalCyberware) + " owned in inventory";
         if audit.missingCyberwareCount > 0 {
             msg += " [" + ToString(audit.missingCyberwareCount) + " MISSING]\n";
             msg += "  Missing: ";
@@ -1551,7 +1573,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if audit.hasQuickhacks {
-            msg += "• Cyberdeck Quickhacks: " + ToString(audit.totalQuickhacks) + " programs in preset";
+            msg += "â€¢ Cyberdeck Quickhacks: " + ToString(audit.totalQuickhacks) + " programs in preset";
             if !audit.isDeckEquipped {
                 msg += " [SKIPPED - No Cyberdeck equipped]\n";
             } else if audit.missingQuickhacksCount > 0 {
@@ -1576,7 +1598,7 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if audit.hasWeapons {
-            msg += "• Weapons & Arsenal: " + ToString(audit.ownedWeapons) + "/" + ToString(audit.totalWeapons) + " ready in backpack";
+            msg += "â€¢ Weapons & Arsenal: " + ToString(audit.ownedWeapons) + "/" + ToString(audit.totalWeapons) + " ready in backpack";
             if audit.missingWeaponsCount > 0 {
                 msg += " [" + ToString(audit.missingWeaponsCount) + " MISSING]\n";
                 msg += "  Missing: ";
@@ -1598,10 +1620,10 @@ public class BuildManagerPageController extends inkCustomController {
 
         if audit.hasExpandedSlots {
             if audit.missingSlotsCount > 0 {
-                msg += "• Slot Availability: " + ToString(audit.missingSlotsCount) + " modded slot(s) missing in current session.\n";
+                msg += "â€¢ Slot Availability: " + ToString(audit.missingSlotsCount) + " modded slot(s) missing in current session.\n";
                 msg += "  (Extra items will be skipped safely on vanilla slots).\n";
             } else {
-                msg += "• Slot Availability: " + ToString(preset.GetExpandedSlotCount()) + " modded slot(s) active [MET]\n";
+                msg += "â€¢ Slot Availability: " + ToString(preset.GetExpandedSlotCount()) + " modded slot(s) active [MET]\n";
             }
         }
 
@@ -1621,7 +1643,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalCancelBtn.SetText("CANCEL");
         this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
 
-        this.m_modalOverlay.SetVisible(true);
+        this.OpenDialog();
         GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
     }
 
@@ -1648,7 +1670,7 @@ public class BuildManagerPageController extends inkCustomController {
 
         this.m_modalMode = 4;
         this.m_modalTargetIndex = index;
-        this.m_modalTitle.SetText("DELETE PRESET?");
+        this.m_modalTitle.SetText((this.m_isGlobalView ? "GLOBAL / " : "THIS SAVE / ") + "DELETE PRESET?");
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
         this.m_modalMessage.SetText("Are you sure you want to permanently delete preset '" + nameStr + "'?\n\nThis action cannot be undone.");
         this.m_modalInputContainer.SetVisible(false);
@@ -1658,7 +1680,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalForceRow.SetVisible(false);
         this.m_modalCancelBtn.SetText("CANCEL");
         this.m_modalCancelBtn.SetTextColor(n"MainColors.Grey");
-        this.m_modalOverlay.SetVisible(true);
+        this.OpenDialog();
         if IsDefined(player) {
             GameObject.PlaySoundEvent(player, n"ui_menu_item_select");
         }
@@ -1669,6 +1691,16 @@ public class BuildManagerPageController extends inkCustomController {
         let player: ref<PlayerPuppet> = this.GetPlayer();
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
 
+        if !this.IsModalOpen() || NotEquals(this.m_modalTargetIsGlobal, this.m_isGlobalView) { this.HideModal(); return; }
+        if this.m_modalMode == 2 || this.m_modalMode == 3 || this.m_modalMode == 4 || this.m_modalMode == 6 || this.m_modalMode == 8 {
+            this.m_modalTargetIndex = this.Resolve(this.m_modalTargetPreset, this.m_modalTargetIsGlobal);
+            if this.m_modalTargetIndex < 0 || NotEquals(this.m_modalTargetPreset, this.m_inspectedPreset) || NotEquals(this.m_confirmedData, this.m_modalTargetPreset.SerializeToString()) {
+                this.HideModal();
+                this.ShowStatus("Build changed. Select it again.", 2);
+                this.RefreshList();
+                return;
+            }
+        }
         switch this.m_modalMode {
             case 1: // Snapshot
                 this.m_modalOverlay.SetVisible(false);
@@ -1786,9 +1818,9 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_modalTitle.BindProperty(n"tintColor", n"MainColors.Red");
 
         let warnMsg: String = "Force Load equips this entire build by automatically granting what your character is missing:\n\n";
-        warnMsg += "• Points Deficit: Adds any missing Attribute, Perk, and Capacity points to your character.\n";
-        warnMsg += "• Gear Deficit: Spawns unowned Cyberware, Weapons, and Quickhacks directly into your backpack.\n";
-        warnMsg += "• Grants are permanent. Capacity is calculated after adding available gear and applying perks.\n\n";
+        warnMsg += "â€¢ Points Deficit: Adds any missing Attribute, Perk, and Capacity points to your character.\n";
+        warnMsg += "â€¢ Gear Deficit: Spawns unowned Cyberware, Weapons, and Quickhacks directly into your backpack.\n";
+        warnMsg += "â€¢ Grants are permanent. Capacity is calculated after adding available gear and applying perks.\n\n";
         warnMsg += "(If you only want to use your existing points and gear, choose Standard Load instead).";
 
         this.m_modalMessage.SetText(warnMsg);
