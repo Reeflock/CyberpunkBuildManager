@@ -15,9 +15,9 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_scrollController: wref<inkScrollController>;
     private let m_listContainer: wref<inkVerticalPanel>;
     private let m_emptyStateText: wref<inkText>;
-    private let m_snapshotBtn: ref<SimpleButton>;
-    private let m_importBtn: ref<SimpleButton>;
-    private let m_clearAllBtn: ref<SimpleButton>;
+    private let m_snapshotBtn: ref<CompactButton>;
+    private let m_importBtn: ref<CompactButton>;
+    private let m_clearAllBtn: ref<CompactButton>;
     private let m_thisSaveTabBtn: ref<CompactButton>;
     private let m_globalTabBtn: ref<CompactButton>;
     private let m_listHeading: wref<inkText>;
@@ -80,7 +80,7 @@ public class BuildManagerPageController extends inkCustomController {
     private func CreateBody(parent: ref<inkVerticalPanel>) {
         let listScrollWrapper: ref<inkCanvas> = new inkCanvas();
         listScrollWrapper.SetName(n"DetailsScrollWrapper");
-        listScrollWrapper.SetSize(Vector2(1940.0, 1160.0));
+        listScrollWrapper.SetSize(Vector2(836.0, 720.0));
         listScrollWrapper.SetInteractive(true);
         listScrollWrapper.Reparent(parent);
 
@@ -89,7 +89,7 @@ public class BuildManagerPageController extends inkCustomController {
         scrollArea.SetName(n"DetailsScrollArea");
         scrollArea.SetAnchor(inkEAnchor.TopLeft);
         scrollArea.SetAnchorPoint(Vector2(0.0, 0.0));
-        scrollArea.SetSize(Vector2(1910.0, 1160.0));
+        scrollArea.SetSize(Vector2(810.0, 720.0));
         scrollArea.SetFitToContentDirection(inkFitToContentDirection.Horizontal);
         scrollArea.SetConstrainContentPosition(true);
         scrollArea.SetUseInternalMask(true);
@@ -107,7 +107,7 @@ public class BuildManagerPageController extends inkCustomController {
 
         let sliderArea: ref<inkCanvas> = new inkCanvas();
         sliderArea.SetName(n"DetailsScrollBar");
-        sliderArea.SetSize(Vector2(8.0, 1160.0));
+        sliderArea.SetSize(Vector2(8.0, 720.0));
         sliderArea.SetAnchor(inkEAnchor.TopRight);
         sliderArea.SetAnchorPoint(Vector2(1.0, 0.0));
         let sliderHandle: ref<inkRectangle> = new inkRectangle();
@@ -204,16 +204,22 @@ public class BuildManagerPageController extends inkCustomController {
         pageBg.Reparent(root);
         this.m_pageBg = pageBg;
 
-        // Main layout container (Horizontal: library and inspector)
-        let mainLayout: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        mainLayout.SetName(n"MainLayout");
+        let mainLayout: ref<inkCanvas> = new inkCanvas();
         mainLayout.SetAnchor(inkEAnchor.Fill);
-        mainLayout.SetMargin(inkMargin(120.0, 40.0, 120.0, 60.0));
-        mainLayout.SetChildMargin(inkMargin(40.0, 0.0, 40.0, 0.0));
         mainLayout.Reparent(root);
+        let sidebar: ref<inkCanvas> = BuildWidgets.Panel(mainLayout, 150.0, 32.0, 890.0, 1740.0);
+        BuildWidgets.Label(sidebar, "BUILD PRESETS", 64, n"MainColors.Red", 0.0, 0.0);
+        BuildWidgets.Label(sidebar, "Manage, share, and reuse your builds.", 32, n"MainColors.Grey", 0.0, 100.0, true);
+        this.m_snapshotBtn = CompactButton.Action(BuildWidgets.Panel(sidebar, 0.0, 210.0, 880.0, 110.0), "SNAPSHOT TO THIS SAVE", 880.0, this, n"OnSnapshotClicked");
+        this.m_snapshotBtn.SetFontSize(52);
+        this.m_snapshotBtn.SetHeight(110.0);
+        this.m_importBtn = CompactButton.Action(BuildWidgets.Panel(sidebar, 0.0, 356.0, 880.0, 110.0), "IMPORT FROM CLIPBOARD", 880.0, this, n"OnImportClicked");
+        this.m_importBtn.SetFontSize(52);
+        this.m_importBtn.SetHeight(110.0);
 
         let libraryColumn: ref<inkVerticalPanel> = new inkVerticalPanel();
-        libraryColumn.SetWidth(1340.0);
+        BuildWidgets.Place(libraryColumn, 1100.0, 32.0);
+        libraryColumn.SetWidth(2590.0);
         libraryColumn.Reparent(mainLayout);
         // Storage Mode Selector: THIS SAVE  /  GLOBAL
         let tabRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
@@ -237,7 +243,7 @@ public class BuildManagerPageController extends inkCustomController {
 
         let globalTabBtn: ref<CompactButton> = CompactButton.Create();
         globalTabBtn.SetName(n"GlobalTabBtn");
-        globalTabBtn.SetText("GLOBAL");
+        globalTabBtn.SetText("GLOBAL (CROSS-SAVE)");
         globalTabBtn.SetWidth(520.0);
         globalTabBtn.SetHeight(76.0);
         globalTabBtn.SetFontSize(34);
@@ -248,22 +254,16 @@ public class BuildManagerPageController extends inkCustomController {
         globalTabBtn.Reparent(tabRow);
         this.m_globalTabBtn = globalTabBtn;
 
-        let actionsPanel: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        actionsPanel.Reparent(libraryColumn);
-        this.m_snapshotBtn = CompactButton.Action(actionsPanel, "SAVE BUILD", 420.0, this, n"OnSnapshotClicked");
-        this.m_importBtn = CompactButton.Action(actionsPanel, "IMPORT CODE", 420.0, this, n"OnImportClicked");
-        CompactButton.Action(actionsPanel, "CURRENT V", 400.0, this, n"OnCurrentClicked");
-
         let inspectorBox: ref<inkCanvas> = new inkCanvas();
         inspectorBox.SetName(n"InspectorBox");
-        inspectorBox.SetSize(Vector2(2020.0, 1770.0));
-        inspectorBox.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
-        inspectorBox.Reparent(mainLayout);
+        inspectorBox.SetSize(Vector2(890.0, 1160.0));
+        BuildWidgets.Place(inspectorBox, 0.0, 540.0);
+        inspectorBox.Reparent(sidebar);
 
         let insBg: ref<inkRectangle> = new inkRectangle();
         insBg.SetName(n"InspectorBg");
         insBg.SetAnchor(inkEAnchor.Fill);
-        insBg.SetSize(Vector2(2020.0, 1770.0));
+        insBg.SetSize(Vector2(890.0, 1160.0));
         insBg.SetOpacity(0.85);
         insBg.SetStyle(r"base\\gameplay\\gui\\common\\dialogs_popups.inkstyle");
         insBg.BindProperty(n"tintColor", n"Popup.faderColor");
@@ -273,7 +273,7 @@ public class BuildManagerPageController extends inkCustomController {
         insBorder.SetName(n"InspectorBorder");
         insBorder.SetAnchor(inkEAnchor.TopLeft);
         insBorder.SetAnchorPoint(Vector2(0.0, 0.0));
-        insBorder.SetSize(Vector2(6.0, 1770.0));
+        insBorder.SetSize(Vector2(8.0, 1160.0));
         insBorder.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         insBorder.BindProperty(n"tintColor", n"MainColors.Red");
         insBorder.Reparent(inspectorBox);
@@ -401,18 +401,20 @@ public class BuildManagerPageController extends inkCustomController {
         CompactButton.Action(more, "DELETE", 260.0, this, n"OnDeleteClicked").SetTextColor(n"MainColors.Red");
 
         let filters: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        filters.SetMargin(inkMargin(0.0, 18.0, 0.0, 0.0));
-        filters.Reparent(libraryColumn);
+        filters.SetMargin(inkMargin(2460.0, 32.0, 0.0, 0.0));
+        filters.SetChildMargin(inkMargin(0.0, 0.0, 12.0, 0.0));
+        filters.Reparent(mainLayout);
         let field: ref<inkCanvas> = new inkCanvas();
-        field.SetSize(Vector2(580.0, 84.0));
+        field.SetSize(Vector2(560.0, 84.0));
         field.Reparent(filters);
         this.m_search = HubTextInput.Create();
-        this.m_search.SetWidth(560.0);
+        this.m_search.SetWidth(550.0);
+        this.m_search.SetDefaultText("SEARCH BUILDS AND GEAR");
         this.m_search.SetMaxLength(48);
         this.m_search.Reparent(field);
         this.m_search.RegisterToCallback(n"OnInput", this, n"OnSearchInput");
-        CompactButton.Action(filters, "CLEAR", 210.0, this, n"OnClearSearch");
-        this.m_sort = CompactButton.Action(filters, "RECENTLY UPDATED", 500.0, this, n"OnSort");
+        this.m_clearSearch = CompactButton.Action(filters, "CLEAR", 160.0, this, n"OnClearSearch");
+        this.m_sort = CompactButton.Action(filters, "SORT: RECENT", 440.0, this, n"OnSort");
 
         // Header for presets column
         let listHeading: ref<inkText> = new inkText();
@@ -431,7 +433,7 @@ public class BuildManagerPageController extends inkCustomController {
         // Scrollable viewport for preset item rows (keeps presets 8..50 reachable)
         let listScrollWrapper: ref<inkCanvas> = new inkCanvas();
         listScrollWrapper.SetName(n"ListScrollWrapper");
-        listScrollWrapper.SetSize(Vector2(1340.0, 1050.0));
+        listScrollWrapper.SetSize(Vector2(2590.0, 1450.0));
         listScrollWrapper.SetInteractive(true);
         listScrollWrapper.Reparent(libraryColumn);
         this.m_listScrollWrapper = listScrollWrapper;
@@ -440,7 +442,7 @@ public class BuildManagerPageController extends inkCustomController {
         scrollArea.SetName(n"ListScrollArea");
         scrollArea.SetAnchor(inkEAnchor.TopLeft);
         scrollArea.SetAnchorPoint(Vector2(0.0, 0.0));
-        scrollArea.SetSize(Vector2(1310.0, 1050.0));
+        scrollArea.SetSize(Vector2(2560.0, 1450.0));
         scrollArea.SetFitToContentDirection(inkFitToContentDirection.Horizontal);
         scrollArea.SetConstrainContentPosition(true);
         scrollArea.SetUseInternalMask(true);
@@ -458,7 +460,7 @@ public class BuildManagerPageController extends inkCustomController {
 
         let sliderArea: ref<inkCanvas> = new inkCanvas();
         sliderArea.SetName(n"ListScrollBar");
-        sliderArea.SetSize(Vector2(8.0, 1050.0));
+        sliderArea.SetSize(Vector2(8.0, 1450.0));
         sliderArea.SetAnchor(inkEAnchor.TopRight);
         sliderArea.SetAnchorPoint(Vector2(1.0, 0.0));
         let sliderHandle: ref<inkRectangle> = new inkRectangle();
@@ -503,22 +505,23 @@ public class BuildManagerPageController extends inkCustomController {
         emptyText.Reparent(libraryColumn);
         this.m_emptyStateText = emptyText;
 
-        let danger: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        danger.SetMargin(inkMargin(0.0, 42.0, 0.0, 0.0));
-        danger.Reparent(libraryColumn);
-        this.m_clearAllBtn = CompactButton.Action(danger, "CLEAR ALL", 350.0, this, n"OnClearAllClicked");
+        let danger: ref<inkCanvas> = BuildWidgets.Panel(mainLayout, 3400.0, 1700.0, 280.0, 66.0);
+        this.m_clearAllBtn = CompactButton.Action(danger, "CLEAR ALL", 280.0, this, n"OnClearAllClicked");
+        this.m_clearAllBtn.SetTextColor(n"MainColors.Red");
+        this.m_clearAllBtn.SetHeight(66.0);
         let statusText: ref<inkText> = new inkText();
         statusText.SetName(n"StatusFeedbackText");
         statusText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
         statusText.SetFontStyle(n"Bold");
-        statusText.SetFontSize(24);
-        statusText.SetWrapping(true, 1260.0);
+        statusText.SetFontSize(32);
+        statusText.SetWrapping(true, 2200.0);
         statusText.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
         statusText.SetText("");
         statusText.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         statusText.BindProperty(n"tintColor", n"MainColors.Blue");
         statusText.SetVisible(false);
-        statusText.Reparent(libraryColumn);
+        BuildWidgets.Place(statusText, 1100.0, 1700.0);
+        statusText.Reparent(mainLayout);
         this.m_statusText = statusText;
 
         // --- MODAL DIALOG OVERLAY (Confirmations, Naming, Renaming) ---
@@ -1233,6 +1236,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private let m_search: ref<HubTextInput>;
+    private let m_clearSearch: ref<CompactButton>;
     private let m_sort: ref<CompactButton>;
     private let m_order: Int32;
     private let m_records: array<ref<BuildPreset>>;
@@ -1251,7 +1255,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     protected cb func OnSort(widget: wref<inkWidget>) {
         this.m_order = (this.m_order + 1) % 3;
-        this.m_sort.SetText(this.m_order == 0 ? "RECENTLY UPDATED" : (this.m_order == 1 ? "NEWEST CREATED" : "ALPHABETICAL"));
+        this.m_sort.SetText(this.m_order == 0 ? "SORT: RECENT" : (this.m_order == 1 ? "SORT: CREATED" : "SORT: NAME"));
         this.OnSearchInput(widget);
     }
 
@@ -1288,8 +1292,12 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_listContainer.RemoveAllChildren();
         this.m_selectedCard = null;
         this.m_thisSaveTabBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Grey" : n"MainColors.Blue");
-        this.m_globalTabBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Blue" : n"MainColors.Grey");
-        this.m_listHeading.SetText("Search builds and gear   /   " + ToString(ArraySize(visible)) + " of " + ToString(ArraySize(this.m_records)));
+        this.m_globalTabBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Yellow" : n"MainColors.Grey");
+        this.m_clearSearch.SetVisible(StrLen(this.m_search.GetText()) > 0);
+        this.m_snapshotBtn.SetText(this.m_isGlobalView ? "SNAPSHOT TO GLOBAL" : "SNAPSHOT TO THIS SAVE");
+        let heading: String = this.m_isGlobalView ? "GLOBAL LOADOUTS (ALL SAVES)" : "SAVED LOADOUTS (THIS SAVE)";
+        if StrLen(query) > 0 { heading += "    " + ToString(ArraySize(visible)) + " / " + ToString(ArraySize(this.m_records)); }
+        this.m_listHeading.SetText(heading);
         this.m_clearAllBtn.SetDisabled(ArraySize(this.m_records) == 0 || (this.m_isGlobalView && !this.m_globalAvailable));
         this.m_emptyStateText.SetVisible(ArraySize(visible) == 0);
         this.m_listScrollWrapper.SetVisible(ArraySize(visible) > 0);
