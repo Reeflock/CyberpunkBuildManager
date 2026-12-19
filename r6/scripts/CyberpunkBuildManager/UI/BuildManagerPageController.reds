@@ -835,7 +835,32 @@ public class BuildManagerPageController extends inkCustomController {
         this.RefreshInspector();
     }
 
-    // Refreshes the Build Inspector Dock
+    private let m_previewRecord: ref<BuildPreset>;
+    private let m_scrollTab: Int32;
+    private let m_positions: array<Float>;
+
+    // A view change is cheap. Only selection and data changes invalidate the audit.
+    private func PrepareInspector(player: ref<PlayerPuppet>) {
+        if NotEquals(this.m_previewRecord, this.m_inspectedPreset) {
+            this.m_previewRecord = this.m_inspectedPreset;
+            this.m_activeVSnapshot = null;
+            this.m_preview = null;
+            ArrayClear(this.m_positions);
+        }
+        if !IsDefined(this.m_activeVSnapshot) {
+            this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Current V", true, true);
+        }
+        if IsDefined(this.m_inspectedPreset) && !IsDefined(this.m_preview) {
+            this.m_preview = BuildPresetManager.AuditPreset(player, this.m_inspectedPreset);
+        }
+        if ArraySize(this.m_positions) == 0 {
+            ArrayResize(this.m_positions, 4);
+        } else if IsDefined(this.m_bodyScroll) {
+            this.m_positions[this.m_scrollTab] = this.m_bodyScroll.GetScrollPosition();
+        }
+        this.m_scrollTab = this.m_inspectorActiveTab;
+    }
+
     public func RefreshInspector() {
         if !IsDefined(this.m_inspectorContent) {
             return;
@@ -852,10 +877,10 @@ public class BuildManagerPageController extends inkCustomController {
         }
 
         if this.SelectedIndex() < 0 { this.m_inspectedPreset = null; }
+        this.PrepareInspector(player);
         this.m_footer.SetVisible(IsDefined(this.m_inspectedPreset));
         this.m_more.SetVisible(false);
         this.m_transfer.SetText(this.m_isGlobalView ? "COPY TO SAVE" : "EXPORT");
-        if IsDefined(this.m_bodyScroll) { this.m_bodyScroll.SetScrollPosition(0.0); }
         this.m_inspectorContent.RemoveAllChildren();
 
         let targetPreset: ref<BuildPreset>;
@@ -865,9 +890,6 @@ public class BuildManagerPageController extends inkCustomController {
             targetPreset = this.m_inspectedPreset;
             this.m_pin.SetText(targetPreset.pinned ? "UNPIN" : "PIN");
         } else {
-            if !IsDefined(this.m_activeVSnapshot) {
-                this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Active V", true, true);
-            }
             targetPreset = this.m_activeVSnapshot;
             isInspectingV = true;
         }
@@ -887,10 +909,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_compareButton.SetVisible(!isInspectingV);
         if isInspectingV { this.m_compare = false; }
         this.m_compareButton.SetText(this.m_compare ? "COMPARE ON" : "COMPARE OFF");
-        this.m_preview = null;
         if !isInspectingV {
-            this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Current V", true, true);
-            this.m_preview = BuildPresetManager.AuditPreset(player, targetPreset);
             this.m_inspectorModeTag.SetText((this.m_isGlobalView ? "GLOBAL" : "THIS SAVE") + (targetPreset.HasExpandedSlots() ? " / MODDED" : "") + "    STANDARD LOAD / " + this.m_preview.Readiness());
             this.m_inspectorModeTag.BindProperty(n"tintColor", this.m_preview.blocked ? n"MainColors.Red" : (this.m_preview.isFullyMet ? n"MainColors.Blue" : n"MainColors.Yellow"));
             this.m_inspectorSubTitle.SetWrapping(true, 1860.0);
@@ -922,6 +941,7 @@ public class BuildManagerPageController extends inkCustomController {
                 this.RenderInspectorOverview(targetPreset, isInspectingV, themeColor);
                 break;
         };
+        this.m_bodyScroll.SetScrollPosition(this.m_positions[this.m_scrollTab]);
     }
 
     private func AddInspectorLabel(text: String, fontSize: Int32, fontStyle: CName, colorProp: CName, opt isUpper: Bool) -> ref<inkText> {
@@ -1199,11 +1219,8 @@ public class BuildManagerPageController extends inkCustomController {
             return;
         }
 
-        let player: ref<PlayerPuppet> = this.GetPlayer();
-        if IsDefined(player) {
-            this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Active V", true, true);
-        }
-
+        this.m_activeVSnapshot = null;
+        this.m_preview = null;
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
         if !IsDefined(system) { return; }
         this.m_records = this.m_isGlobalView ? system.GetGlobalPresets() : system.GetPresets();
@@ -1823,6 +1840,8 @@ public class BuildManagerPageController extends inkCustomController {
         if this.m_modalMode == 3 || this.m_modalMode == 6 {
             let latest: ref<BuildPresetAudit> = BuildPresetManager.AuditPreset(player, this.m_modalTargetPreset);
             if !latest.SamePlan(this.m_modalTargetAudit) {
+                this.m_preview = latest;
+                this.m_activeVSnapshot = null;
                 this.RefreshInspector();
                 this.OnPresetLoadRequested(this.m_modalTargetPreset);
                 this.m_modalTitle.SetText((this.m_isGlobalView ? "GLOBAL / " : "THIS SAVE / ") + this.m_modalTargetPreset.GetPresetName() + " / REVIEW CHANGES");
@@ -2067,7 +2086,6 @@ public class BuildManagerPageController extends inkCustomController {
             player.SetWarningMessage("Build '" + finalName + "' saved!", SimpleMessageType.Neutral);
             GameObject.PlaySoundEvent(player, n"ui_perk_buy");
 
-            this.UpdateOverview();
             this.RefreshList();
         } else {
             this.ShowStatus("FAILED TO SNAPSHOT CURRENT BUILD", 2);
@@ -2109,6 +2127,8 @@ public class BuildManagerPageController extends inkCustomController {
                 this.ShowStatus("LOAD FAILED: Validation error", 2);
                 GameObject.PlaySoundEvent(player, n"ui_menu_item_error");
             }
+            this.m_activeVSnapshot = null;
+            this.m_preview = null;
             this.UpdateOverview();
         }
     }
