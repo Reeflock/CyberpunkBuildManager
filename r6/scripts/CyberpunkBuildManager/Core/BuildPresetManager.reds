@@ -209,7 +209,7 @@ public class BuildPresetManager {
         if !ItemID.IsValid(current) || !ItemID.IsValid(target) { return false; }
         let record: TweakDBID = ItemID.GetTDBID(target);
         if record == ItemID.GetTDBID(current) {
-            return current == target || ItemID.IsQuery(target) || target == ItemID.FromTDBID(record)
+            return current == target || ItemID.IsQuery(target)
                 || !GameInstance.GetTransactionSystem(player.GetGame()).HasItem(player, target);
         }
         if !IsDefined(TweakDBInterface.GetItemRecord(record)) { return false; }
@@ -753,7 +753,7 @@ public class BuildPresetManager {
                 }
                 if IsDefined(preview) {
                     let saved: TweakDBID = IsDefined(slot) ? slot.RecordID() : TDBID.None();
-                    preview.RecordChoice(area, index, current, target, saved, planned, reason, false);
+                    preview.RecordChoice(area, index, current, target, saved, planned, reason, false, ItemID.IsValid(target) && ts.HasItem(player, target));
                     if StrLen(reason) > 0 {
                         preview.missingCyberwareCount += 1;
                         ArrayPush(preview.missingCyberwareNames, BuildPresetManager.GetItemDisplayName(saved));
@@ -791,7 +791,7 @@ public class BuildPresetManager {
             audit.missingWeaponsCount += 1;
             ArrayPush(audit.missingWeaponsNames, BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(target)));
         } else { audit.ownedWeapons += 1; }
-        audit.RecordChoice(area, index, current, target, ItemID.GetTDBID(target), candidate, reason, false);
+        audit.RecordChoice(area, index, current, target, ItemID.GetTDBID(target), candidate, reason, false, ItemID.IsValid(target) && ts.HasItem(player, target));
     }
 
     private static func PreviewPrograms(player: ref<PlayerPuppet>, preset: ref<BuildPreset>, audit: ref<BuildPresetAudit>, items: array<wref<gameItemData>>) {

@@ -61,7 +61,7 @@ public class BuildPresetAudit extends IScriptable {
     public let substitutions: Int32;
     public let blocked: Bool;
 
-    public func RecordChoice(area: gamedataEquipmentArea, index: Int32, current: ItemID, target: ItemID, saved: TweakDBID, candidate: ItemID, reason: String, program: Bool) {
+    public func RecordChoice(area: gamedataEquipmentArea, index: Int32, current: ItemID, target: ItemID, saved: TweakDBID, candidate: ItemID, reason: String, program: Bool, opt exactOwned: Bool) {
         let choice: ref<BuildSlotPreview> = new BuildSlotPreview();
         choice.area = area;
         choice.index = index;
@@ -71,7 +71,7 @@ public class BuildPresetAudit extends IScriptable {
         choice.reason = reason;
         choice.program = program;
         if StrLen(reason) == 0 && ItemID.IsValid(candidate) && TDBID.IsValid(saved) {
-            choice.substituted = ItemID.GetTDBID(candidate) != saved || (ItemID.IsValid(target) && !ItemID.IsQuery(target) && target != ItemID.FromTDBID(saved) && target != candidate);
+            choice.substituted = ItemID.GetTDBID(candidate) != saved || (exactOwned && ItemID.IsValid(target) && !ItemID.IsQuery(target) && target != candidate);
             if choice.substituted { this.substitutions += 1; }
         }
         ArrayPush(this.slots, choice);

@@ -96,6 +96,13 @@ class BuildsUI(unittest.TestCase):
         self.assertIn("shade.SetAnchor(inkEAnchor.Fill);", VIEW)
         self.assertIn("this.m_bg.SetOpacity(selected ? 0.78 : 0.72);", ROW)
 
+    def test_no_from_tdbid_sentinel_comparison(self):
+        preset = (ROOT / "Core/BuildPreset.reds").read_text(encoding="utf8")
+        self.assertNotIn("target != ItemID.FromTDBID(saved)", preset)
+        self.assertNotIn("target == ItemID.FromTDBID(record)", MANAGER)
+        self.assertIn("exactOwned && ItemID.IsValid(target)", preset)
+        self.assertEqual(MANAGER.count("ItemID.IsValid(target) && ts.HasItem(player, target)"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
