@@ -21,6 +21,14 @@ public class BuildInspectorView extends IScriptable {
     public let actions: ref<CompactButton>;
     public let load: ref<CompactButton>;
     public let back: ref<CompactButton>;
+    private let dialog: wref<inkCanvas>;
+    private let wrapper: wref<inkCanvas>;
+    private let viewport: wref<inkScrollArea>;
+    private let categories: wref<inkCanvas>;
+    private let selection: wref<inkRectangle>;
+    private let groups: array<ref<CompactButton>>;
+    public let group: Int32;
+    public let perksVisible: Bool;
     private let columns: wref<inkCanvas>;
 
     public func CreateExpanded(root: ref<inkCanvas>, page: ref<BuildManagerPageController>) {
@@ -36,37 +44,32 @@ public class BuildInspectorView extends IScriptable {
         shade.SetInteractive(true);
         let box: ref<inkCanvas> = BuildWidgets.Panel(layer, 0.0, 0.0, 2040.0, 1460.0);
         box.SetAnchor(inkEAnchor.Centered);
-        box.SetAnchorPoint(Vector2(0.5, 0.56));
+        box.SetAnchorPoint(Vector2(0.5, 0.5));
         box.SetInteractive(true);
-        let red: HDRColor = HDRColor(0.96, 0.08, 0.09, 0.95);
-        let black: HDRColor = HDRColor(0.022, 0.005, 0.011, 0.99);
-        BuildWidgets.Rect(box, 0.0, 40.0, 2040.0, 1380.0, black);
-
-        BuildWidgets.Rect(box, 0.0, 40.0, 4.0, 1380.0, red);
-        BuildWidgets.Rect(box, 2036.0, 40.0, 4.0, 1380.0, red);
-        let i: Int32 = 0;
-        while i < 10 {
-            let d: Float = Cast<Float>(i) * 4.0;
-            BuildWidgets.Rect(box, 40.0 - d, d, 1960.0 + 2.0 * d, 4.0, black);
-            BuildWidgets.Rect(box, 40.0 - d, 1456.0 - d, 1960.0 + 2.0 * d, 4.0, black);
-            BuildWidgets.Rect(box, 36.0 - d, d, 6.0, 5.0, red);
-            BuildWidgets.Rect(box, 1998.0 + d, d, 6.0, 5.0, red);
-            BuildWidgets.Rect(box, 36.0 - d, 1456.0 - d, 6.0, 5.0, red);
-            BuildWidgets.Rect(box, 1998.0 + d, 1456.0 - d, 6.0, 5.0, red);
-            i += 1;
-        }
-        BuildWidgets.Rect(box, 40.0, 0.0, 1960.0, 4.0, red);
-        BuildWidgets.Rect(box, 40.0, 1456.0, 1960.0, 4.0, red);
+        this.dialog = box;
+        box.SetRenderTransformPivot(Vector2(0.5, 0.5));
+        let red: HDRColor = HDRColor(0.78, 0.09, 0.11, 0.68);
+        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 1460.0, HDRColor(0.015, 0.004, 0.011, 1.0));
+        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 172.0, HDRColor(0.13, 0.013, 0.023, 0.55));
+        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 3.0, red);
+        BuildWidgets.Rect(box, 0.0, 1457.0, 2040.0, 3.0, red);
         BuildWidgets.Rect(box, 72.0, 54.0, 12.0, 78.0, HDRColor(1.0, 0.83, 0.0, 1.0));
         this.title = BuildWidgets.Label(box, "", 58, n"MainColors.White", 110.0, 46.0);
-        this.mode = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1110.0, 65.0);
-        this.status = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1370.0, 65.0);
-        this.expand = CompactButton.Action(BuildWidgets.Panel(box, 1630.0, 48.0, 330.0, 76.0), "COLLAPSE", 330.0, page, n"OnCollapseClicked");
-        this.expand.SetTextColor(n"MainColors.Red");
+        this.mode = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1300.0, 65.0);
+        this.status = BuildWidgets.Label(box, "", 38, n"MainColors.Yellow", 1620.0, 65.0);
         BuildWidgets.Rect(box, 66.0, 172.0, 1900.0, 2.0, red);
         this.CreateTabs(BuildWidgets.Panel(box, 76.0, 212.0, 1320.0, 96.0), page);
         this.compare = CompactButton.Action(BuildWidgets.Panel(box, 1490.0, 220.0, 460.0, 80.0), "COMPARE OFF", 460.0, page, n"OnCompareClicked");
         this.columns = BuildWidgets.Panel(box, 82.0, 360.0, 1860.0, 80.0);
+        this.categories = BuildWidgets.Panel(box, 82.0, 450.0, 540.0, 760.0);
+        this.selection = BuildWidgets.Rect(this.categories, 0.0, 0.0, 540.0, 92.0, HDRColor(0.82, 0.43, 0.0, 0.25));
+        this.AddGroup("BODY", page, n"OnBodyGroup");
+        this.AddGroup("REFLEXES", page, n"OnReflexesGroup");
+        this.AddGroup("TECHNICAL ABILITY", page, n"OnTechnicalGroup");
+        this.AddGroup("INTELLIGENCE", page, n"OnIntelligenceGroup");
+        this.AddGroup("COOL", page, n"OnCoolGroup");
+        this.AddGroup("RELIC", page, n"OnRelicGroup");
+        this.AddGroup("OTHER", page, n"OnOtherGroup");
         this.CreateBody(box, 82.0, 450.0, 1880.0, 760.0);
         BuildWidgets.Rect(box, 70.0, 1250.0, 1900.0, 2.0, red);
         this.load = CompactButton.Action(BuildWidgets.Panel(box, 78.0, 1310.0, 370.0, 96.0), "LOAD BUILD", 370.0, page, n"OnInspectorLoadClicked");
@@ -74,6 +77,63 @@ public class BuildInspectorView extends IScriptable {
         this.actions = CompactButton.Action(BuildWidgets.Panel(box, 798.0, 1310.0, 286.0, 96.0), "MORE", 286.0, page, n"OnMoreClicked");
         this.back = CompactButton.Action(BuildWidgets.Panel(box, 1590.0, 1310.0, 360.0, 96.0), "BACK", 360.0, page, n"OnCollapseClicked");
         this.back.SetTextColor(n"MainColors.Red");
+    }
+
+    private func AddGroup(label: String, page: ref<BuildManagerPageController>, callback: CName) {
+        let y: Float = Cast<Float>(ArraySize(this.groups)) * 106.0;
+        let button: ref<CompactButton> = CompactButton.Action(BuildWidgets.Panel(this.categories, 0.0, y, 540.0, 92.0), label, 540.0, page, callback);
+        button.SetHeight(92.0);
+        button.SetFontSize(37);
+        ArrayPush(this.groups, button);
+    }
+
+    private func Layout(active: Int32, comparing: Bool) {
+        // The hub already scales its 2160-unit canvas. Use extra vertical
+        // space for legibility at lower resolutions and cap ultrawide growth.
+        let screen: Vector2 = ScreenHelper.GetScreenSize(GetGameInstance());
+        let scale: Float = 1.0;
+        if screen.X > 0.0 && screen.Y > 0.0 {
+            let safeWidth: Float = MinF(3840.0, 2160.0 * screen.X / screen.Y);
+            let preferred: Float = ClampF(1080.0 / screen.Y, 1.0, 1.18);
+            scale = MinF(preferred, safeWidth / 2280.0);
+        }
+        this.dialog.SetScale(Vector2(scale, scale));
+        this.perksVisible = active == 1;
+        this.categories.SetVisible(this.perksVisible);
+        let inset: Float = this.perksVisible ? 600.0 : 0.0;
+        BuildWidgets.Place(this.wrapper, 82.0 + inset, 450.0);
+        this.wrapper.SetWidth(1880.0 - inset);
+        this.viewport.SetWidth(1856.0 - inset);
+        if this.perksVisible {
+            BuildWidgets.Place(this.selection, 0.0, 106.0 * Cast<Float>(this.group));
+            let i: Int32 = 0;
+            for button in this.groups {
+                button.SetTextColor(i == this.group ? n"MainColors.Yellow" : n"MainColors.Blue");
+                i += 1;
+            }
+            BuildWidgets.Label(this.columns, "ATTRIBUTES", 38, n"MainColors.Red", 0.0, 0.0);
+            let header: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+            header.SetFitToContent(true);
+            header.SetMargin(inkMargin(600.0, 0.0, 0.0, 0.0));
+            header.Reparent(this.columns);
+            this.RankCells(header, "PERK", "CURRENT", comparing ? "SAVED" : "RANK", "EXPECTED", comparing, true);
+        }
+    }
+
+    private func RankCells(row: ref<inkHorizontalPanel>, title: String, current: String, saved: String, expected: String, comparing: Bool, heading: Bool) {
+        let accent: CName = heading ? n"MainColors.Red" : n"MainColors.Blue";
+        this.Column(row, title, comparing ? 570.0 : 1090.0, heading ? accent : n"MainColors.White", heading);
+        if comparing { this.Column(row, current, 230.0, accent, heading); }
+        this.Column(row, saved, comparing ? 180.0 : 145.0, accent, heading);
+        if comparing { this.Column(row, expected, 250.0, accent, heading); }
+    }
+
+    public func PerkRow(title: String, current: Int32, saved: Int32, expected: Int32, comparing: Bool) {
+        let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+        row.SetFitToContent(true);
+        row.Reparent(this.content);
+        this.RankCells(row, title, ToString(current), ToString(saved), ToString(expected), comparing, false);
+        BuildWidgets.Rect(this.content, 0.0, 0.0, 1220.0, 2.0, HDRColor(0.36, 0.08, 0.10, 0.55));
     }
 
     private func Column(parent: ref<inkHorizontalPanel>, text: String, width: Float, color: CName, heading: Bool) {
@@ -149,10 +209,12 @@ public class BuildInspectorView extends IScriptable {
             this.pin.SetTextColor(accent);
             this.actions.SetTextColor(accent);
             this.columns.RemoveAllChildren();
+            this.Layout(active, comparing);
             if saved && active >= 2 {
                 this.TableRow("SLOT", "CURRENT V", "SAVED", "EXPECTED", comparing, n"MainColors.Grey", true);
-            } else {
-                BuildWidgets.Label(this.columns, record.GetCapacityText(), 34, n"MainColors.Yellow", 0.0, 0.0);
+            } else if active != 1 {
+                let summary: String = active == 3 ? "EQUIPPED GEAR" : "CYBERWARE CAPACITY    " + ToString(record.cyberwareCapacity) + " / " + ToString(record.maxCyberwareCapacity);
+                BuildWidgets.Label(this.columns, summary, 38, n"MainColors.Yellow", 0.0, 0.0);
             }
         } else {
             this.title.SetText(name);
@@ -187,7 +249,9 @@ public class BuildInspectorView extends IScriptable {
         listScrollWrapper.Reparent(parent);
 
 
+        this.wrapper = listScrollWrapper;
         let scrollArea: ref<inkScrollArea> = new inkScrollArea();
+        this.viewport = scrollArea;
         scrollArea.SetName(n"DetailsScrollArea");
         scrollArea.SetAnchor(inkEAnchor.TopLeft);
         scrollArea.SetAnchorPoint(Vector2(0.0, 0.0));

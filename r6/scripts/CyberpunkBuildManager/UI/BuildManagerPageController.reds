@@ -94,6 +94,7 @@ public class BuildManagerPageController extends inkCustomController {
         this.m_previewRecord = null;
         this.m_compare = false;
         this.m_statusText.SetVisible(false);
+        this.m_perkPosition = 0.0;
         ArrayClear(this.m_positions);
         this.SyncLayers();
     }
@@ -677,6 +678,40 @@ public class BuildManagerPageController extends inkCustomController {
         this.RefreshInspector();
     }
 
+    private func SelectGroup(index: Int32) {
+        this.m_expanded.group = index;
+        this.m_perkPosition = 0.0;
+        this.RenderInspector(this.m_expanded, PlayerDevelopmentSystem.GetData(this.GetPlayer()));
+    }
+
+    protected cb func OnBodyGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(0);
+    }
+
+    protected cb func OnReflexesGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(1);
+    }
+
+    protected cb func OnTechnicalGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(2);
+    }
+
+    protected cb func OnIntelligenceGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(3);
+    }
+
+    protected cb func OnCoolGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(4);
+    }
+
+    protected cb func OnRelicGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(5);
+    }
+
+    protected cb func OnOtherGroup(widget: wref<inkWidget>) {
+        this.SelectGroup(6);
+    }
+
     protected cb func OnTabChromeClicked(widget: wref<inkWidget>) {
         this.m_inspectorActiveTab = 2;
         this.RefreshInspector();
@@ -765,6 +800,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private let m_previewRecord: ref<BuildPreset>;
+    private let m_perkPosition: Float;
     private let m_scrollTab: Int32;
     private let m_positions: array<Float>;
 
@@ -774,6 +810,7 @@ public class BuildManagerPageController extends inkCustomController {
             this.m_previewRecord = this.m_inspectedPreset;
             this.m_activeVSnapshot = null;
             this.m_preview = null;
+            this.m_perkPosition = 0.0;
             ArrayClear(this.m_positions);
         }
         if !IsDefined(this.m_activeVSnapshot) {
@@ -786,7 +823,12 @@ public class BuildManagerPageController extends inkCustomController {
             ArrayResize(this.m_positions, 4);
         } else if IsDefined(this.m_compact.scroll) {
             let source: ref<BuildInspectorView> = this.m_expanded.overlay.IsVisible() ? this.m_expanded : this.m_compact;
-            this.m_positions[this.m_scrollTab] = ClampF(source.scroll.GetScrollPosition(), 0.0, 1.0);
+            let position: Float = ClampF(source.scroll.GetScrollPosition(), 0.0, 1.0);
+            if source.perksVisible {
+                this.m_perkPosition = position;
+            } else {
+                this.m_positions[this.m_scrollTab] = position;
+            }
         }
         this.m_scrollTab = this.m_inspectorActiveTab;
     }
@@ -846,18 +888,18 @@ public class BuildManagerPageController extends inkCustomController {
                 this.RenderInspectorOverview(targetPreset, isInspectingV, themeColor);
                 break;
         };
-        view.scroll.SetScrollPosition(this.m_positions[this.m_scrollTab]);
+        view.scroll.SetScrollPosition(view.perksVisible ? this.m_perkPosition : this.m_positions[this.m_scrollTab]);
     }
 
     private func AddInspectorLabel(text: String, fontSize: Int32, fontStyle: CName, colorProp: CName, opt isUpper: Bool) -> ref<inkText> {
         let txt: ref<inkText> = new inkText();
         txt.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
         txt.SetFontStyle(fontStyle);
-        txt.SetFontSize(fontSize);
+        txt.SetFontSize(this.m_renderView.wide ? Max(38, fontSize) : fontSize);
         if isUpper {
             txt.SetLetterCase(textLetterCase.UpperCase);
         }
-        txt.SetWrapping(true, this.m_renderView.wide ? 1820.0 : 792.0);
+        txt.SetWrapping(true, this.m_renderView.perksVisible ? 1220.0 : (this.m_renderView.wide ? 1820.0 : 792.0));
         txt.SetText(text);
         txt.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         txt.BindProperty(n"tintColor", colorProp);
@@ -872,6 +914,11 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func ValueLine(title: String, saved: Int32, current: Int32) {
+        if this.m_renderView.perksVisible {
+            let blocked: Bool = IsDefined(this.m_preview) && this.m_preview.blocked;
+            this.m_renderView.PerkRow(title, current, saved, blocked ? current : saved, this.m_compare);
+            return;
+        }
         let changed: Bool = this.m_compare && saved != current;
         let text: String = title + "    " + ToString(saved);
         if changed {
@@ -882,7 +929,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func AttributeBar(title: String, saved: Int32, current: Int32) {
-        let width: Float = this.m_renderView.wide ? 1020.0 : 460.0;
+        let width: Float = this.m_renderView.wide ? 1460.0 : 460.0;
         let row: ref<inkCanvas> = BuildWidgets.Panel(this.m_renderView.content, 0.0, 0.0, width + 310.0, 48.0);
         BuildWidgets.Label(row, StrUpper(title), 32, n"MainColors.White", 0.0, 0.0, true);
         BuildWidgets.Rect(row, 204.0, 15.0, width, 18.0, HDRColor(0.14, 0.10, 0.12, 1.0));
@@ -915,7 +962,8 @@ public class BuildManagerPageController extends inkCustomController {
         }
     }
 
-    private func PerkGroup(title: String, tree: gamedataAttributeDataType, preset: ref<BuildPreset>, dev: ref<PlayerDevelopmentData>) {
+    private func PerkGroup(index: Int32, title: String, tree: gamedataAttributeDataType, preset: ref<BuildPreset>, dev: ref<PlayerDevelopmentData>) {
+        if this.m_renderView.perksVisible && this.m_renderView.group != index { return; }
         let relic: Bool = Equals(tree, gamedataAttributeDataType.EspionageAttributeData);
         let saved: array<SNewPerk> = relic ? preset.relicPerks : preset.perks;
         let live: array<SNewPerk> = relic ? this.m_activeVSnapshot.relicPerks : this.m_activeVSnapshot.perks;
@@ -944,13 +992,13 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func RenderInspectorPerks(preset: ref<BuildPreset>, devData: ref<PlayerDevelopmentData>, themeColor: CName) {
-        this.PerkGroup("Body", gamedataAttributeDataType.BodyAttributeData, preset, devData);
-        this.PerkGroup("Reflexes", gamedataAttributeDataType.ReflexesAttributeData, preset, devData);
-        this.PerkGroup("Technical Ability", gamedataAttributeDataType.TechnicalAbilityAttributeData, preset, devData);
-        this.PerkGroup("Intelligence", gamedataAttributeDataType.IntelligenceAttributeData, preset, devData);
-        this.PerkGroup("Cool", gamedataAttributeDataType.CoolAttributeData, preset, devData);
-        this.PerkGroup("Relic", gamedataAttributeDataType.EspionageAttributeData, preset, devData);
-        this.PerkGroup("Other", gamedataAttributeDataType.Invalid, preset, devData);
+        this.PerkGroup(0, "Body", gamedataAttributeDataType.BodyAttributeData, preset, devData);
+        this.PerkGroup(1, "Reflexes", gamedataAttributeDataType.ReflexesAttributeData, preset, devData);
+        this.PerkGroup(2, "Technical Ability", gamedataAttributeDataType.TechnicalAbilityAttributeData, preset, devData);
+        this.PerkGroup(3, "Intelligence", gamedataAttributeDataType.IntelligenceAttributeData, preset, devData);
+        this.PerkGroup(4, "Cool", gamedataAttributeDataType.CoolAttributeData, preset, devData);
+        this.PerkGroup(5, "Relic", gamedataAttributeDataType.EspionageAttributeData, preset, devData);
+        this.PerkGroup(6, "Other", gamedataAttributeDataType.Invalid, preset, devData);
     }
 
     private func RenderChoice(label: String, row: ref<BuildSlotPreview>) {
