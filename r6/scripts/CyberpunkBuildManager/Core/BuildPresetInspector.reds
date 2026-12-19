@@ -33,6 +33,28 @@ public func GetPerkAttributeTree(perkType: gamedataNewPerkType) -> gamedataAttri
 // Build Preset Inspector Helpers
 // ----------------------------------------------------------------------------
 public class BuildPresetInspector {
+    public static func PerkName(kind: gamedataNewPerkType) -> String {
+        let record: ref<NewPerk_Record> = RPGManager.GetNewPerkRecord(kind);
+        if IsDefined(record) {
+            let label: String = GetLocalizedText(record.Loc_name_key());
+            if StrLen(label) > 0 { return label; }
+        }
+        return EnumValueToString("gamedataNewPerkType", Cast<Int64>(EnumInt(kind)));
+    }
+
+    public static func ItemName(item: ItemID) -> String {
+        return ItemID.IsValid(item) ? BuildPresetManager.GetItemDisplayName(ItemID.GetTDBID(item)) : "Empty";
+    }
+
+    public static func Expected(row: ref<BuildSlotPreview>) -> String {
+        if StrLen(row.reason) > 0 {
+            return (ItemID.IsValid(row.expected) ? "Keep " + BuildPresetInspector.ItemName(row.expected) : "Skip") + " (" + row.reason + ")";
+        }
+        if !TDBID.IsValid(row.saved) { return ItemID.IsValid(row.current) ? "Remove" : "Empty"; }
+        if row.substituted { return "Substitute " + BuildPresetInspector.ItemName(row.expected) + " (different tier or roll)"; }
+        return (row.expected == row.current ? "Keep " : "Equip ") + BuildPresetInspector.ItemName(row.expected);
+    }
+
     public static func SearchText(row: ref<BuildPreset>) -> String {
         let text: String = row.GetPresetName();
         for implant in row.cyberware { text += " " + BuildPresetManager.GetItemDisplayName(implant.RecordID()); }

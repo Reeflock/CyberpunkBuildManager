@@ -62,6 +62,14 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_inspectorContent: wref<inkVerticalPanel>;
     private let m_pageBg: wref<inkRectangle>;
 
+    private let m_compare: Bool;
+    private let m_compareButton: ref<CompactButton>;
+
+    protected cb func OnCompareClicked(widget: wref<inkWidget>) {
+        this.m_compare = !this.m_compare;
+        this.RefreshInspector();
+    }
+
     private let m_preview: ref<BuildPresetAudit>;
     private let m_bodyScroll: wref<inkScrollController>;
     private let m_footer: wref<inkHorizontalPanel>;
@@ -373,6 +381,7 @@ public class BuildManagerPageController extends inkCustomController {
         tabKitBtn.Reparent(tabBar);
         this.m_inspectorTabKitBtn = tabKitBtn;
 
+        this.m_compareButton = CompactButton.Action(tabBar, "COMPARE OFF", 400.0, this, n"OnCompareClicked");
         this.CreateBody(insMain);
         let footer: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         footer.Reparent(insMain);
@@ -882,8 +891,12 @@ public class BuildManagerPageController extends inkCustomController {
             this.m_inspectorSubTitle.SetText(subStr);
         }
 
+        this.m_compareButton.SetVisible(!isInspectingV);
+        if isInspectingV { this.m_compare = false; }
+        this.m_compareButton.SetText(this.m_compare ? "COMPARE ON" : "COMPARE OFF");
         this.m_preview = null;
         if !isInspectingV {
+            this.m_activeVSnapshot = BuildPresetManager.TakeSnapshot(player, "Current V", true, true);
             this.m_preview = BuildPresetManager.AuditPreset(player, targetPreset);
             this.m_inspectorModeTag.SetText((this.m_isGlobalView ? "GLOBAL" : "THIS SAVE") + (targetPreset.HasExpandedSlots() ? " / MODDED" : "") + "    STANDARD LOAD / " + this.m_preview.Readiness());
             this.m_inspectorModeTag.BindProperty(n"tintColor", this.m_preview.blocked ? n"MainColors.Red" : (this.m_preview.isFullyMet ? n"MainColors.Blue" : n"MainColors.Yellow"));
@@ -940,92 +953,121 @@ public class BuildManagerPageController extends inkCustomController {
         spacer.Reparent(this.m_inspectorContent);
     }
 
+    private func ValueLine(title: String, saved: Int32, current: Int32) {
+        let changed: Bool = this.m_compare && saved != current;
+        let text: String = title + "    " + ToString(saved);
+        if changed {
+            text = title + "    Current V " + ToString(current) + "    Saved " + ToString(saved);
+            text += "    Expected " + ToString(this.m_preview.blocked ? current : saved);
+        }
+        this.AddInspectorLabel(text, 34, n"Medium", changed ? n"MainColors.Blue" : n"MainColors.White");
+    }
+
+    private func AttributeBar(title: String, saved: Int32, current: Int32) {
+        this.ValueLine(title, saved, current);
+        let track: ref<inkCanvas> = new inkCanvas();
+        track.SetSize(Vector2(1200.0, 12.0));
+        track.SetMargin(inkMargin(0.0, 0.0, 0.0, 16.0));
+        track.Reparent(this.m_inspectorContent);
+        let bg: ref<inkRectangle> = new inkRectangle();
+        bg.SetSize(Vector2(1200.0, 12.0));
+        bg.SetTintColor(HDRColor(0.10, 0.16, 0.20, 1.0));
+        bg.Reparent(track);
+        let fill: ref<inkRectangle> = new inkRectangle();
+        fill.SetSize(Vector2(MinF(1200.0, Cast<Float>(saved) * 60.0), 12.0));
+        fill.SetTintColor(HDRColor(0.10, 0.85, 0.95, 1.0));
+        fill.Reparent(track);
+    }
+
     private func RenderInspectorOverview(preset: ref<BuildPreset>, isInspectingV: Bool, themeColor: CName) {
-        // Attribute breakdown
-        this.AddInspectorLabel("ATTRIBUTES", 28, n"Bold", themeColor, true);
-        let attrRow1: String = "BODY " + ToString(preset.body) + "     REF " + ToString(preset.reflexes) + "     TECH " + ToString(preset.technicalAbility);
-        this.AddInspectorLabel(attrRow1, 30, n"Bold", n"MainColors.White");
-        let attrRow2: String = "INT " + ToString(preset.intelligence) + "      COOL " + ToString(preset.cool);
-        this.AddInspectorLabel(attrRow2, 30, n"Bold", n"MainColors.White");
-
-        this.AddInspectorSpacer(12.0);
-
-        // Cyberware capacity
-        this.AddInspectorLabel("HUMANITY & CAPACITY", 28, n"Bold", themeColor, true);
-        let capStr: String = ToString(preset.cyberwareCapacity) + " / " + ToString(preset.maxCyberwareCapacity) + " Humanity Cost";
-        this.AddInspectorLabel(capStr, 30, n"Bold", n"MainColors.Yellow");
-
-        this.AddInspectorSpacer(12.0);
-
-        // Progression & Modules
-        this.AddInspectorLabel("PROGRESSION ALLOCATION", 28, n"Bold", themeColor, true);
-        let perkPoints: Int32 = preset.GetTotalRequiredPerkPoints();
-        let relicPoints: Int32 = preset.GetTotalRequiredRelicPoints();
-        let progStr: String = "Perks: " + ToString(perkPoints) + " pts invested";
-        if relicPoints > 0 {
-            progStr += "  •  Relic: " + ToString(relicPoints) + " pts";
-        }
-        this.AddInspectorLabel(progStr, 28, n"Medium", n"MainColors.White");
-
-        this.AddInspectorSpacer(12.0);
-
-        this.AddInspectorLabel("SAVED BLUEPRINT MODULES", 28, n"Bold", themeColor, true);
-        this.AddInspectorLabel("• Cyberware: " + ToString(ArraySize(preset.cyberware)) + " installed pieces", 28, n"Medium", n"MainColors.White");
-
-        if preset.HasWeapons() {
-            this.AddInspectorLabel("• Arsenal: " + ToString(ArraySize(preset.weapons)) + " weapons + tactical quickslots", 28, n"Medium", n"MainColors.White");
+        let live: ref<BuildPreset> = this.m_activeVSnapshot;
+        this.AddInspectorLabel("Attributes", 36, n"Bold", themeColor, true);
+        this.AttributeBar("Body", preset.body, live.body);
+        this.AttributeBar("Reflexes", preset.reflexes, live.reflexes);
+        this.AttributeBar("Technical Ability", preset.technicalAbility, live.technicalAbility);
+        this.AttributeBar("Intelligence", preset.intelligence, live.intelligence);
+        this.AttributeBar("Cool", preset.cool, live.cool);
+        this.AddInspectorLabel("Points", 36, n"Bold", themeColor, true);
+        this.ValueLine("Attributes", preset.GetTotalRequiredAttributePoints(), live.GetTotalRequiredAttributePoints());
+        this.ValueLine("Perks", preset.GetTotalRequiredPerkPoints(), live.GetTotalRequiredPerkPoints());
+        if !isInspectingV && ArraySize(preset.relicPerks) == 0 {
+            this.AddInspectorLabel("Relic    Unmanaged", 32, n"Medium", n"MainColors.Grey");
         } else {
-            this.AddInspectorLabel("• Arsenal: No weapons included in preset", 28, n"Medium", n"MainColors.Grey");
+            this.ValueLine("Relic", preset.GetTotalRequiredRelicPoints(), live.GetTotalRequiredRelicPoints());
         }
-
-        if preset.HasQuickhacks() {
-            this.AddInspectorLabel("• Cyberdeck: " + ToString(preset.QuickhackCount()) + " quickhacks loaded", 28, n"Medium", n"MainColors.White");
-        } else {
-            this.AddInspectorLabel("• Cyberdeck: No quickhacks included in preset", 28, n"Medium", n"MainColors.Grey");
+        this.AddInspectorLabel("Cyberware capacity", 36, n"Bold", themeColor, true);
+        if this.m_compare { this.AddInspectorLabel("Current V    " + live.GetCapacityText(), 32, n"Medium", n"MainColors.Blue"); }
+        this.AddInspectorLabel((isInspectingV ? "Current V    " : "Saved    ") + preset.GetCapacityText(), 32, n"Medium", n"MainColors.White");
+        if !isInspectingV {
+            this.AddInspectorLabel((this.m_preview.blocked ? "Required    " : "Expected    ") + ToString(this.m_preview.requiredCapacity) + " / " + ToString(this.m_preview.effectiveCeiling), 32, n"Medium", n"MainColors.White");
+            this.AddInspectorLabel(preset.GetTimestamp(), 28, n"Medium", n"MainColors.Grey");
         }
+    }
 
+    private func PerkGroup(title: String, tree: gamedataAttributeDataType, preset: ref<BuildPreset>, dev: ref<PlayerDevelopmentData>) {
+        let relic: Bool = Equals(tree, gamedataAttributeDataType.EspionageAttributeData);
+        let saved: array<SNewPerk> = relic ? preset.relicPerks : preset.perks;
+        let live: array<SNewPerk> = relic ? this.m_activeVSnapshot.relicPerks : this.m_activeVSnapshot.perks;
+        this.AddInspectorLabel(title, 36, n"Bold", n"MainColors.Blue", true);
+        if relic && IsDefined(this.m_preview) && ArraySize(saved) == 0 {
+            this.AddInspectorLabel("Unmanaged", 32, n"Medium", n"MainColors.Grey");
+            return;
+        }
+        let count: Int32 = 0;
+        for entry in saved {
+            if relic || Equals(dev.GetPerkAttributeTree(entry.type), tree) {
+                this.ValueLine(BuildPresetInspector.PerkName(entry.type), entry.currLevel, dev.GetBoughtPerkLevel(entry.type));
+                count += 1;
+            }
+        }
+        if this.m_compare {
+            for old in live {
+                let level: Int32 = relic ? preset.GetPresetRelicPerkLevel(old.type) : preset.GetPresetPerkLevel(old.type);
+                if level == 0 && (relic || Equals(dev.GetPerkAttributeTree(old.type), tree)) {
+                    this.ValueLine(BuildPresetInspector.PerkName(old.type), 0, old.currLevel);
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 { this.AddInspectorLabel("None", 30, n"Medium", n"MainColors.Grey"); }
     }
 
     private func RenderInspectorPerks(preset: ref<BuildPreset>, devData: ref<PlayerDevelopmentData>, themeColor: CName) {
-        this.AddInspectorLabel("PERK TREE ALLOCATIONS", 28, n"Bold", themeColor, true);
+        this.PerkGroup("Body", gamedataAttributeDataType.BodyAttributeData, preset, devData);
+        this.PerkGroup("Reflexes", gamedataAttributeDataType.ReflexesAttributeData, preset, devData);
+        this.PerkGroup("Technical Ability", gamedataAttributeDataType.TechnicalAbilityAttributeData, preset, devData);
+        this.PerkGroup("Intelligence", gamedataAttributeDataType.IntelligenceAttributeData, preset, devData);
+        this.PerkGroup("Cool", gamedataAttributeDataType.CoolAttributeData, preset, devData);
+        this.PerkGroup("Relic", gamedataAttributeDataType.EspionageAttributeData, preset, devData);
+        this.PerkGroup("Other", gamedataAttributeDataType.Invalid, preset, devData);
+    }
 
-        let bodyPts: Int32 = 0;
-        let refPts: Int32 = 0;
-        let techPts: Int32 = 0;
-        let intPts: Int32 = 0;
-        let coolPts: Int32 = 0;
-        let relicPts: Int32 = 0;
-        BuildPresetInspector.GetTreePointTally(devData, preset, bodyPts, refPts, techPts, intPts, coolPts, relicPts);
-
-        let row1: String = "BODY: " + ToString(bodyPts) + " pts          REFLEXES: " + ToString(refPts) + " pts";
-        let row2: String = "TECH: " + ToString(techPts) + " pts          INTEL: " + ToString(intPts) + " pts";
-        let row3: String = "COOL: " + ToString(coolPts) + " pts          RELIC: " + ToString(relicPts) + " pts";
-        this.AddInspectorLabel(row1, 28, n"Bold", n"MainColors.White");
-        this.AddInspectorLabel(row2, 28, n"Bold", n"MainColors.White");
-        this.AddInspectorLabel(row3, 28, n"Bold", n"MainColors.White");
-
-        this.AddInspectorSpacer(16.0);
-
-        this.AddInspectorLabel("KEYSTONE & CAPSTONE PERKS", 28, n"Bold", themeColor, true);
-        let keystones: array<String> = BuildPresetInspector.GetKeystonePerks(preset.perks);
-        let kCount: Int32 = ArraySize(keystones);
-        if kCount == 0 {
-            this.AddInspectorLabel("No Tier 3+ milestone or capstone perks equipped.", 26, n"Medium", n"MainColors.Grey");
-        } else {
-            let i: Int32 = 0;
-            let limit: Int32 = (kCount > 10) ? 10 : kCount;
-            while i < limit {
-                this.AddInspectorLabel("• " + keystones[i], 26, n"Bold", n"MainColors.White");
-                i += 1;
-            }
-            if kCount > 10 {
-                this.AddInspectorLabel("• ... and " + ToString(kCount - 10) + " more", 24, n"Medium", n"MainColors.Grey");
-            }
+    private func RenderChoice(label: String, row: ref<BuildSlotPreview>) {
+        let target: String = TDBID.IsValid(row.saved) ? BuildPresetManager.GetItemDisplayName(row.saved) : "Empty";
+        let current: String = BuildPresetInspector.ItemName(row.current);
+        let changed: Bool = row.current != row.expected || row.substituted || StrLen(row.reason) > 0;
+        if row.program {
+            let live: TweakDBID = TDBID.None();
+            if row.index < ArraySize(this.m_activeVSnapshot.quickhacks) { live = this.m_activeVSnapshot.quickhacks[row.index]; }
+            current = TDBID.IsValid(live) ? BuildPresetInspector.FormatQuickhackName(live) : "Empty";
+            changed = changed || live != row.saved;
         }
+        let warning: Bool = row.substituted || StrLen(row.reason) > 0;
+        let color: CName = warning ? n"MainColors.Yellow" : (this.m_compare && changed ? n"MainColors.Blue" : n"MainColors.White");
+        let text: String = label;
+        if this.m_compare && changed { text += "    Current V  " + current; }
+        text += "    Saved  " + target;
+        if this.m_preview.blocked {
+            text += "    Expected  No change (blocked)";
+            if warning { text += "    " + BuildPresetInspector.Expected(row); }
+        } else {
+            text += "    Expected  " + BuildPresetInspector.Expected(row);
+        }
+        this.AddInspectorLabel(text, 32, n"Medium", color);
     }
 
     private func RenderInspectorChrome(preset: ref<BuildPreset>, themeColor: CName) {
-        this.AddInspectorLabel("ANATOMICAL CHROME MATRIX", 28, n"Bold", themeColor, true);
+        this.AddInspectorLabel("CYBERWARE", 28, n"Bold", themeColor, true);
 
         this.RenderChromeAreaRow("OPERATING SYSTEM", preset, gamedataEquipmentArea.SystemReplacementCW, themeColor);
         this.RenderChromeAreaRow("ARMS", preset, gamedataEquipmentArea.ArmsCW, themeColor);
@@ -1035,21 +1077,21 @@ public class BuildManagerPageController extends inkCustomController {
         this.RenderChromeAreaRow("NERVOUS SYSTEM", preset, gamedataEquipmentArea.NervousSystemCW, themeColor);
         this.RenderChromeAreaRow("FRONTAL CORTEX", preset, gamedataEquipmentArea.FrontalCortexCW, themeColor);
         this.RenderChromeAreaRow("OCULAR SYSTEM", preset, gamedataEquipmentArea.EyesCW, themeColor);
-        this.RenderChromeAreaRow("HANDS & LEGS", preset, gamedataEquipmentArea.HandsCW, themeColor);
+        this.RenderChromeAreaRow("LEGS", preset, gamedataEquipmentArea.LegsCW, themeColor);
+        this.RenderChromeAreaRow("HANDS", preset, gamedataEquipmentArea.HandsCW, themeColor);
     }
 
     private func RenderChromeAreaRow(areaName: String, preset: ref<BuildPreset>, area: gamedataEquipmentArea, themeColor: CName) {
-        let contentStr: String = BuildPresetInspector.FormatCyberwareArea(preset.cyberware, area);
-        if Equals(area, gamedataEquipmentArea.HandsCW) {
-            let legsStr: String = BuildPresetInspector.FormatCyberwareArea(preset.cyberware, gamedataEquipmentArea.LegsCW);
-            if !Equals(legsStr, "None equipped") {
-                if !Equals(contentStr, "None equipped") {
-                    contentStr += "  •  " + legsStr;
-                } else {
-                    contentStr = legsStr;
-                }
+        if IsDefined(this.m_preview) {
+            let badge: String = preset.HasExpandedSlotsInArea(area) ? " / MODDED" : "";
+            if Equals(area, gamedataEquipmentArea.SystemReplacementCW) && preset.HasMultiOS() { badge += " / MULTI-OS"; }
+            this.AddInspectorLabel(areaName + badge, 36, n"Bold", themeColor);
+            for row in this.m_preview.slots {
+                if !row.program && Equals(row.area, area) { this.RenderChoice("Slot " + ToString(row.index + 1), row); }
             }
+            return;
         }
+        let contentStr: String = BuildPresetInspector.FormatCyberwareArea(preset.cyberware, area);
         if !Equals(contentStr, "None equipped") {
             let areaLabel: String = areaName;
             if Equals(area, gamedataEquipmentArea.SystemReplacementCW) && preset.HasMultiOS() {
@@ -1064,6 +1106,22 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func RenderInspectorKit(preset: ref<BuildPreset>, themeColor: CName) {
+        if IsDefined(this.m_preview) {
+            this.AddInspectorLabel("Weapons and quickslots", 36, n"Bold", themeColor, true);
+            if !preset.HasWeapons() { this.AddInspectorLabel("Weapons unmanaged", 32, n"Medium", n"MainColors.Grey"); }
+            if !preset.HasQuickslots() { this.AddInspectorLabel("Quickslots unmanaged", 32, n"Medium", n"MainColors.Grey"); }
+            for row in this.m_preview.slots {
+                if Equals(row.area, gamedataEquipmentArea.Weapon) { this.RenderChoice("Weapon " + ToString(row.index + 1), row); }
+                if Equals(row.area, gamedataEquipmentArea.Consumable) { this.RenderChoice("Consumable", row); }
+                if Equals(row.area, gamedataEquipmentArea.QuickSlot) { this.RenderChoice("Gadget", row); }
+            }
+            this.AddInspectorLabel("Quickhacks", 36, n"Bold", themeColor, true);
+            if !preset.HasQuickhacks() { this.AddInspectorLabel("Programs unmanaged", 32, n"Medium", n"MainColors.Grey"); }
+            for program in this.m_preview.slots {
+                if program.program { this.RenderChoice("Program " + ToString(program.index + 1), program); }
+            }
+            return;
+        }
         // Weapons
         this.AddInspectorLabel("ARSENAL & WEAPONS", 28, n"Bold", themeColor, true);
         let wCount: Int32 = ArraySize(preset.weapons);
