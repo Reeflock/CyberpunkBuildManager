@@ -81,7 +81,7 @@ For display or navigation issues, include a screenshot, resolution, input device
 
 ## Changelog
 
-### Latest changes
+### v1.2.0
 
 - Added search, sorting, pinning and overwrite actions to the Builds tab.
 - Added an expanded inspector with attribute navigation, aligned perk ranks and side-by-side comparisons.
