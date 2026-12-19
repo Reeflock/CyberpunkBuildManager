@@ -50,7 +50,7 @@ public class BuildInspectorView extends IScriptable {
         this.dialog = box;
         box.SetRenderTransformPivot(Vector2(0.5, 0.5));
         let red: HDRColor = HDRColor(0.78, 0.09, 0.11, 0.68);
-        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 1460.0, HDRColor(0.018, 0.005, 0.012, 0.93));
+        BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 1460.0, HDRColor(0.018, 0.005, 0.012, 0.96));
         BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 172.0, HDRColor(0.13, 0.013, 0.023, 0.55));
         let border: HDRColor = HDRColor(0.76, 0.13, 0.15, 0.90);
         BuildWidgets.Rect(box, 0.0, 0.0, 2040.0, 4.0, border);
