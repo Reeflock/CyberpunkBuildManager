@@ -785,7 +785,13 @@ public class BuildPresetManager {
             reason = "Slot unavailable";
         } else {
             current = eq.GetItemInEquipSlot(area, index);
-            if !ItemID.IsValid(candidate) || !ts.HasItem(player, candidate) { reason = "Not owned"; }
+            if !ItemID.IsValid(candidate) || !ts.HasItem(player, candidate) {
+                if ItemID.IsValid(current) && ItemID.GetTDBID(current) == ItemID.GetTDBID(target) {
+                    candidate = current;
+                } else {
+                    reason = "Not owned";
+                }
+            }
         }
         if StrLen(reason) > 0 {
             audit.missingWeaponsCount += 1;
@@ -1347,17 +1353,23 @@ public class BuildPresetManager {
         // ====================================================================
         let missingWCount: Int32 = 0;
         if preset.HasWeapons() {
+            let maxWeaponSlots: Int32 = BuildPresetManager.GetMaxSlotsForArea(eqData, gamedataEquipmentArea.Weapon);
             for pw in preset.weapons {
                 let resolvedW: ItemID = BuildPresetManager.ResolveBestWeapon(player, pw.itemID, invItems);
+                let currentWeapon: ItemID = pw.slotIndex >= 0 && pw.slotIndex < maxWeaponSlots
+                    ? eqData.GetItemInEquipSlot(gamedataEquipmentArea.Weapon, pw.slotIndex) : ItemID.None();
+                let keepEquippedW: Bool = (!ItemID.IsValid(resolvedW) || !ts.HasItem(player, resolvedW))
+                    && ItemID.IsValid(currentWeapon) && ItemID.GetTDBID(currentWeapon) == ItemID.GetTDBID(pw.itemID);
 
-                if !ItemID.IsValid(resolvedW) && forceLoad {
+                if keepEquippedW {
+                    resolvedW = currentWeapon;
+                } else if !ItemID.IsValid(resolvedW) && forceLoad {
                     let wTDBID: TweakDBID = ItemID.GetTDBID(pw.itemID);
                     ts.GiveItemByTDBID(player, wTDBID, 1);
                     resolvedW = ItemID.FromTDBID(wTDBID);
                 }
 
-                if pw.slotIndex >= 0 && pw.slotIndex < BuildPresetManager.GetMaxSlotsForArea(eqData, gamedataEquipmentArea.Weapon) && ItemID.IsValid(resolvedW) && ts.HasItem(player, resolvedW) {
-                    let currentWeapon: ItemID = eqData.GetItemInEquipSlot(gamedataEquipmentArea.Weapon, pw.slotIndex);
+                if pw.slotIndex >= 0 && pw.slotIndex < maxWeaponSlots && ItemID.IsValid(resolvedW) && (keepEquippedW || ts.HasItem(player, resolvedW)) {
                     if !(currentWeapon == resolvedW) {
                         let equipReq: ref<EquipRequest> = new EquipRequest();
                         equipReq.addToInventory = false;
@@ -1379,17 +1391,22 @@ public class BuildPresetManager {
 
         if preset.HasQuickslots() {
             for pq in preset.quickslots {
+                let qArea: gamedataEquipmentArea = (pq.slotType == 0) ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot;
+                let hasQSlot: Bool = BuildPresetManager.GetMaxSlotsForArea(eqData, qArea) > 0;
+                let curQ: ItemID = hasQSlot ? eqData.GetItemInEquipSlot(qArea, 0) : ItemID.None();
                 let resolvedQ: ItemID = BuildPresetManager.ResolveBestWeapon(player, pq.itemID, invItems);
+                let keepEquippedQ: Bool = (!ItemID.IsValid(resolvedQ) || !ts.HasItem(player, resolvedQ))
+                    && ItemID.IsValid(curQ) && ItemID.GetTDBID(curQ) == ItemID.GetTDBID(pq.itemID);
 
-                if !ItemID.IsValid(resolvedQ) && forceLoad {
+                if keepEquippedQ {
+                    resolvedQ = curQ;
+                } else if !ItemID.IsValid(resolvedQ) && forceLoad {
                     let qTDBID: TweakDBID = ItemID.GetTDBID(pq.itemID);
                     ts.GiveItemByTDBID(player, qTDBID, 1);
                     resolvedQ = ItemID.FromTDBID(qTDBID);
                 }
 
-                if BuildPresetManager.GetMaxSlotsForArea(eqData, pq.slotType == 0 ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot) > 0 && ItemID.IsValid(resolvedQ) && ts.HasItem(player, resolvedQ) {
-                    let qArea: gamedataEquipmentArea = (pq.slotType == 0) ? gamedataEquipmentArea.Consumable : gamedataEquipmentArea.QuickSlot;
-                    let curQ: ItemID = eqData.GetItemInEquipSlot(qArea, 0);
+                if hasQSlot && ItemID.IsValid(resolvedQ) && (keepEquippedQ || ts.HasItem(player, resolvedQ)) {
                     if !(curQ == resolvedQ) {
                         eqData.EquipItem(resolvedQ, 0, true, false);
                     }

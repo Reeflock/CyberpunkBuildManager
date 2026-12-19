@@ -103,6 +103,16 @@ class BuildsUI(unittest.TestCase):
         self.assertIn("exactOwned && ItemID.IsValid(target)", preset)
         self.assertEqual(MANAGER.count("ItemID.IsValid(target) && ts.HasItem(player, target)"), 2)
 
+    def test_side_upgrade_and_equipped_gear_checks(self):
+        preset = (ROOT / "Core/BuildPreset.reds").read_text(encoding="utf8")
+        self.assertIn("private static func IsSideUpgradePair(", preset)
+        self.assertIn("SideUpgradeItem().GetID() == b", preset)
+        self.assertIn("SideUpgradeItem().GetID() == a", preset)
+        self.assertIn("!sideUpgradeMatch && exactOwned", preset)
+        self.assertIn("ItemID.GetTDBID(current) == ItemID.GetTDBID(target)", MANAGER)
+        self.assertIn("keepEquippedW", MANAGER)
+        self.assertIn("keepEquippedQ", MANAGER)
+
 
 if __name__ == "__main__":
     unittest.main()

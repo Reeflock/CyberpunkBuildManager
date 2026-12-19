@@ -61,6 +61,16 @@ public class BuildPresetAudit extends IScriptable {
     public let substitutions: Int32;
     public let blocked: Bool;
 
+    private static func IsSideUpgradePair(a: TweakDBID, b: TweakDBID) -> Bool {
+        if !TDBID.IsValid(a) || !TDBID.IsValid(b) { return false; }
+        let recA: ref<Item_Record> = TweakDBInterface.GetItemRecord(a);
+        if IsDefined(recA) && IsDefined(recA.SideUpgradeItem()) && recA.SideUpgradeItem().GetID() == b {
+            return true;
+        }
+        let recB: ref<Item_Record> = TweakDBInterface.GetItemRecord(b);
+        return IsDefined(recB) && IsDefined(recB.SideUpgradeItem()) && recB.SideUpgradeItem().GetID() == a;
+    }
+
     public func RecordChoice(area: gamedataEquipmentArea, index: Int32, current: ItemID, target: ItemID, saved: TweakDBID, candidate: ItemID, reason: String, program: Bool, opt exactOwned: Bool) {
         let choice: ref<BuildSlotPreview> = new BuildSlotPreview();
         choice.area = area;
@@ -71,7 +81,10 @@ public class BuildPresetAudit extends IScriptable {
         choice.reason = reason;
         choice.program = program;
         if StrLen(reason) == 0 && ItemID.IsValid(candidate) && TDBID.IsValid(saved) {
-            choice.substituted = ItemID.GetTDBID(candidate) != saved || (exactOwned && ItemID.IsValid(target) && !ItemID.IsQuery(target) && target != candidate);
+            let candTdb: TweakDBID = ItemID.GetTDBID(candidate);
+            let sideUpgradeMatch: Bool = candTdb != saved && BuildPresetAudit.IsSideUpgradePair(saved, candTdb);
+            choice.substituted = (candTdb != saved && !sideUpgradeMatch)
+                || (!sideUpgradeMatch && exactOwned && ItemID.IsValid(target) && !ItemID.IsQuery(target) && target != candidate);
             if choice.substituted { this.substitutions += 1; }
         }
         ArrayPush(this.slots, choice);
