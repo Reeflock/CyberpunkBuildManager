@@ -36,6 +36,7 @@ public class BuildWidgets {
         BuildWidgets.Place(rect, x, y);
         rect.SetSize(Vector2(width, height));
         rect.SetTintColor(tint);
+        rect.SetOpacity(tint.Alpha);
         rect.Reparent(parent);
         return rect;
     }

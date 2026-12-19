@@ -420,6 +420,7 @@ public class BuildManagerPageController extends inkCustomController {
         shield.Reparent(root);
         this.m_more = shield;
         let outside: ref<inkRectangle> = BuildWidgets.Rect(shield, 0.0, 0.0, 3840.0, 1940.0, HDRColor(0.0, 0.0, 0.0, 0.30));
+        outside.SetAnchor(inkEAnchor.Fill);
         outside.SetInteractive(true);
         outside.RegisterToCallback(n"OnRelease", this, n"OnDismissMore");
         this.m_menuBox = BuildWidgets.Panel(shield, 0.0, 0.0, 520.0, 550.0);

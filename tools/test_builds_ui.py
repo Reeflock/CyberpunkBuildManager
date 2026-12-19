@@ -89,6 +89,13 @@ class BuildsUI(unittest.TestCase):
         self.assertIn("this.m_root.SetAnchor(inkEAnchor.TopLeft);", button)
         self.assertIn("this.m_root.SetAnchorPoint(Vector2(0.0, 0.0));", button)
 
+    def test_rect_applies_alpha_and_backdrops_fill(self):
+        widgets = (ROOT / "UI/BuildWidgets.reds").read_text(encoding="utf8")
+        self.assertIn("rect.SetOpacity(tint.Alpha);", widgets)
+        self.assertIn("outside.SetAnchor(inkEAnchor.Fill);", PAGE)
+        self.assertIn("shade.SetAnchor(inkEAnchor.Fill);", VIEW)
+        self.assertIn("this.m_bg.SetOpacity(selected ? 0.78 : 0.72);", ROW)
+
 
 if __name__ == "__main__":
     unittest.main()

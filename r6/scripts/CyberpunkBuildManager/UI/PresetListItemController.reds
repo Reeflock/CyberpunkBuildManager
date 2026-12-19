@@ -92,6 +92,7 @@ public class PresetListItemController extends inkCustomController {
 
     public func SetSelected(selected: Bool) {
         this.m_bg.SetTintColor(selected ? HDRColor(0.0, 0.15, 0.19, 0.78) : HDRColor(0.0, 0.0, 0.0, 0.72));
+        this.m_bg.SetOpacity(selected ? 0.78 : 0.72);
         this.m_border.SetTintColor(selected ? HDRColor(0.0, 1.0, 1.0, 1.0) :
             (this.m_isGlobal ? HDRColor(1.0, 0.78, 0.0, 1.0) : HDRColor(0.0, 0.58, 0.74, 1.0)));
     }
