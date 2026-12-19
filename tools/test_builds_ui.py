@@ -9,7 +9,43 @@ PAGE = (ROOT / "UI/BuildManagerPageController.reds").read_text(encoding="utf8")
 MANAGER = (ROOT / "Core/BuildPresetManager.reds").read_text(encoding="utf8")
 
 
+VIEW = (ROOT / "UI/BuildInspectorView.reds").read_text(encoding="utf8")
+ROW = (ROOT / "UI/PresetListItemController.reds").read_text(encoding="utf8")
+
+
 class BuildsUI(unittest.TestCase):
+    def test_cross_controller_callbacks(self):
+        for source, owner, receiver in ((VIEW, PAGE, "page"), (ROW, ROW, "this")):
+            wired = set(re.findall(receiver + r', n"(On\w+)"', source))
+            self.assertTrue(wired)
+            self.assertFalse(wired - set(re.findall(r'cb func (On\w+)\(', owner)))
+
+    def test_shared_inspector(self):
+        self.assertIn("this.RenderInspector(this.m_compact, devData)", PAGE)
+        self.assertIn("this.RenderInspector(this.m_expanded, devData)", PAGE)
+        self.assertIn("view.Bind(targetPreset, this.m_preview", PAGE)
+        self.assertIn("this.m_positions[this.m_scrollTab]", PAGE)
+        for token in ("AuditPreset(", "TakeSnapshot(", "RefreshList(", "LoadPreset("):
+            self.assertNotIn(token, VIEW)
+        for name in ("OnExpandClicked", "Collapse", "OnCompareClicked"):
+            handler = PAGE.split("func " + name + "(", 1)[1].split("\n    }", 1)[0]
+            self.assertNotIn("m_inspectorActiveTab =", handler)
+            self.assertNotIn("RefreshList(", handler)
+
+    def test_layer_order_and_host_cleanup(self):
+        self.assertLess(PAGE.index("CreateExpanded(root"), PAGE.index("shield.Reparent(root)"))
+        self.assertLess(PAGE.index("shield.Reparent(root)"), PAGE.index("modalOverlay.Reparent(root)"))
+        for file in ("HubMenuIntegration.reds", "VendorHubIntegration.reds"):
+            host = (ROOT / "UI" / file).read_text(encoding="utf8")
+            for hook in ("Navigate(evt)", "CloseLayer()", "LeavePage()"):
+                self.assertIn("m_buildManagerPage." + hook, host)
+
+    def test_six_card_viewport(self):
+        height = float(re.search(r'root.SetSize\(Vector2\([\d.]+, ([\d.]+)', ROW)[1])
+        viewport = float(re.search(r'listScrollWrapper.SetSize\(Vector2\([\d.]+, ([\d.]+)', PAGE)[1])
+        margins = re.search(r'listContainer.SetChildMargin\(inkMargin\(0.0, ([\d.]+), 0.0, ([\d.]+)', PAGE)
+        self.assertGreaterEqual(viewport, 6 * (height + sum(map(float, margins.groups()))))
+
     def test_callbacks(self):
         registered = set(re.findall(r'this, n"(On\w+)"', PAGE))
         handlers = set(re.findall(r'cb func (On\w+)\(', PAGE))

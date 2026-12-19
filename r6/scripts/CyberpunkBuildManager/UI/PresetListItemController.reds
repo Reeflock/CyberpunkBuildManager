@@ -51,7 +51,9 @@ public class PresetListItemController extends inkCustomController {
         if StrLen(name) > 24 { name = StrLeft(name, 21) + "..."; }
         BuildWidgets.Label(header, name, 46, n"MainColors.White", 0.0, 0.0);
         if preset.HasExpandedSlots() {
-            BuildWidgets.Label(header, "[ MODDED ]", 26, n"MainColors.Blue", 0.0, 12.0).SetTintColor(HDRColor(0.05, 1.0, 0.65, 1.0));
+            let badge: ref<inkText> = BuildWidgets.Label(header, "[ MODDED ]", 26, n"MainColors.Blue", 0.0, 12.0);
+            badge.UnbindProperty(n"tintColor");
+            badge.SetTintColor(HDRColor(0.05, 1.0, 0.65, 1.0));
         }
         let stamp: String = preset.GetTimestamp();
         if StrLen(stamp) > 0 { BuildWidgets.Label(header, "[" + StrLeft(stamp, 22) + "]", 30, n"MainColors.Blue", 0.0, 10.0); }

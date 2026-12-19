@@ -1548,6 +1548,10 @@ public class BuildManagerPageController extends inkCustomController {
         // Run Pre-Load Audit to check point deficits, capacity, and owned cyberware
         let audit: ref<BuildPresetAudit> = BuildPresetManager.AuditPreset(player, preset);
         this.m_modalTargetAudit = audit;
+        // Keep the inspector behind the dialog consistent with its fresh load audit.
+        this.m_preview = audit;
+        this.m_activeVSnapshot = null;
+        this.RefreshInspector();
 
         this.m_modalMode = 3;
         this.m_modalTargetPreset = preset;
@@ -1750,9 +1754,6 @@ public class BuildManagerPageController extends inkCustomController {
         if this.m_modalMode == 3 || this.m_modalMode == 6 {
             let latest: ref<BuildPresetAudit> = BuildPresetManager.AuditPreset(player, this.m_modalTargetPreset);
             if !latest.SamePlan(this.m_modalTargetAudit) {
-                this.m_preview = latest;
-                this.m_activeVSnapshot = null;
-                this.RefreshInspector();
                 this.OnPresetLoadRequested(this.m_modalTargetPreset);
                 this.m_modalTitle.SetText((this.m_isGlobalView ? "GLOBAL / " : "THIS SAVE / ") + this.m_modalTargetPreset.GetPresetName() + " / REVIEW CHANGES");
                 return;
