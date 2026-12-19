@@ -237,11 +237,20 @@ public class BuildCodeTestSuite {
     // Case 7: Global string SerializeToString / DeserializeFromString roundtrip
     private static func TestStringSerializationRoundtrip() -> Bool {
         let preset: ref<BuildPreset> = BuildCodeTestSuite.CreateMockPreset();
+        let code: String = preset.ExportToBuildCode();
+        preset.libraryId = 42;
+        preset.pinned = true;
+        preset.createdOrder = 13;
+        preset.updatedOrder = 47;
+        if NotEquals(code, preset.ExportToBuildCode()) || preset.Clone().pinned { return false; }
+        let legacy: ref<BuildPreset> = BuildPreset.DeserializeFromString("Old|time|3,3,3,3,3|0,0||||||");
+        if !IsDefined(legacy) || legacy.pinned || legacy.libraryId != 0 { return false; }
         let raw: String = preset.SerializeToString();
         let parsed: ref<BuildPreset> = BuildPreset.DeserializeFromString(raw);
         if !IsDefined(parsed) {
             return false;
         }
+        if !parsed.pinned || parsed.libraryId != 42 || parsed.createdOrder != 13 || parsed.updatedOrder != 47 { return false; }
         if !Equals(parsed.GetPresetName(), "TestBuild") || parsed.body != 20 || ArraySize(parsed.perks) != 2 {
             return false;
         }

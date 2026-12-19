@@ -98,6 +98,12 @@ public class BuildPresetAudit extends IScriptable {
 }
 
 public class BuildPreset extends IScriptable {
+    // Library-local metadata. Clone and the shared build codec intentionally omit it.
+    public persistent let libraryId: Int32;
+    public persistent let createdOrder: Int32;
+    public persistent let updatedOrder: Int32;
+    public persistent let pinned: Bool;
+
     public persistent let name: CName;
     public persistent let timestamp: CName;
     
@@ -451,7 +457,7 @@ public class BuildPreset extends IScriptable {
             i += 1;
         }
 
-        return result;
+        return result + "|" + ToString(this.libraryId) + "," + ToString(this.createdOrder) + "," + ToString(this.updatedOrder) + "," + (this.pinned ? "1" : "0");
     }
 
     // Deserializes a string from external storage back into a BuildPreset
@@ -563,6 +569,15 @@ public class BuildPreset extends IScriptable {
             }
         }
 
+        if ArraySize(sections) > 10 {
+            let metadata: array<String> = StrSplit(sections[10], ",");
+            if ArraySize(metadata) == 4 {
+                preset.libraryId = StringToInt(metadata[0], 0);
+                preset.createdOrder = StringToInt(metadata[1], 0);
+                preset.updatedOrder = StringToInt(metadata[2], 0);
+                preset.pinned = Equals(metadata[3], "1");
+            }
+        }
         return preset;
     }
 

@@ -96,12 +96,72 @@ public class BuildPresetSystem extends ScriptableSystem {
     // ------------------------------------------------------------------------
     // LOCAL PRESETS (This Character Save)
     // ------------------------------------------------------------------------
+    // Assign descending ranks to legacy rows so their existing order survives migration.
+    private func NextOrder(globalView: Bool) -> Int32 {
+        let rows: array<ref<BuildPreset>> = globalView ? this.m_globalPresets : this.m_presets;
+        let highest: Int32 = ArraySize(rows);
+        let i: Int32 = 0;
+        for row in rows {
+            if row.libraryId <= 0 {
+                row.libraryId = ArraySize(rows) - i;
+                row.createdOrder = row.libraryId;
+                row.updatedOrder = row.libraryId;
+            }
+            highest = Max(highest, Max(row.libraryId, Max(row.createdOrder, row.updatedOrder)));
+            i += 1;
+        }
+        return highest + 1;
+    }
+
+    private func InitializeRecord(row: ref<BuildPreset>, globalView: Bool) {
+        row.libraryId = this.NextOrder(globalView);
+        row.createdOrder = row.libraryId;
+        row.updatedOrder = row.libraryId;
+        row.pinned = false;
+    }
+
+    public func ReplaceBuild(index: Int32, globalView: Bool, original: ref<BuildPreset>, replacement: ref<BuildPreset>) -> Bool {
+        let rows: array<ref<BuildPreset>> = globalView ? this.GetGlobalPresets() : this.GetPresets();
+        if !IsDefined(replacement) || !IsDefined(original) || index < 0 || index >= ArraySize(rows) || NotEquals(rows[index], original) { return false; }
+        replacement.name = original.name;
+        replacement.libraryId = original.libraryId;
+        replacement.createdOrder = original.createdOrder;
+        replacement.updatedOrder = this.NextOrder(globalView);
+        replacement.pinned = original.pinned;
+        if globalView {
+            if !this.m_isCETAvailable { return false; }
+            this.m_globalPresets[index] = replacement;
+            this.OnGlobalPresetsChanged();
+            if !this.m_isCETAvailable {
+                this.m_globalPresets[index] = original;
+                return false;
+            }
+        } else {
+            this.m_presets[index] = replacement;
+        }
+        return true;
+    }
+
+    public func TogglePin(index: Int32, globalView: Bool) -> Bool {
+        let rows: array<ref<BuildPreset>> = globalView ? this.GetGlobalPresets() : this.GetPresets();
+        if index < 0 || index >= ArraySize(rows) || (globalView && !this.m_isCETAvailable) { return false; }
+        let row: ref<BuildPreset> = rows[index];
+        row.pinned = !row.pinned;
+        if globalView {
+            this.OnGlobalPresetsChanged();
+            if !this.m_isCETAvailable { row.pinned = !row.pinned; return false; }
+        }
+        return true;
+    }
+
     public func GetPresets() -> array<ref<BuildPreset>> {
+        this.NextOrder(false);
         return this.m_presets;
     }
 
     public func AddPreset(preset: ref<BuildPreset>) -> Bool {
         if IsDefined(preset) && this.CanAddPreset() {
+            this.InitializeRecord(preset, false);
             ArrayPush(this.m_presets, preset);
             return true;
         }
@@ -119,6 +179,7 @@ public class BuildPresetSystem extends ScriptableSystem {
             if this.HasPresetWithName(newName, false, index) {
                 return false;
             }
+            this.m_presets[index].updatedOrder = this.NextOrder(false);
             this.m_presets[index].SetPresetName(newName);
             return true;
         }
@@ -145,6 +206,7 @@ public class BuildPresetSystem extends ScriptableSystem {
     }
 
     public func GetGlobalPresets() -> array<ref<BuildPreset>> {
+        this.NextOrder(true);
         return this.m_globalPresets;
     }
 
@@ -154,6 +216,7 @@ public class BuildPresetSystem extends ScriptableSystem {
 
     public func AddGlobalPreset(preset: ref<BuildPreset>) -> Bool {
         if IsDefined(preset) && this.CanAddGlobalPreset() {
+            this.InitializeRecord(preset, true);
             ArrayPush(this.m_globalPresets, preset);
             this.OnGlobalPresetsChanged();
             return true;
@@ -175,6 +238,7 @@ public class BuildPresetSystem extends ScriptableSystem {
             if this.HasPresetWithName(newName, true, index) {
                 return false;
             }
+            this.m_globalPresets[index].updatedOrder = this.NextOrder(true);
             this.m_globalPresets[index].SetPresetName(newName);
             this.OnGlobalPresetsChanged();
             return true;
@@ -197,9 +261,7 @@ public class BuildPresetSystem extends ScriptableSystem {
             let copy: ref<BuildPreset> = this.m_presets[index].Clone();
             let uniqueName: String = this.GetUniquePresetName(copy.GetPresetName(), true);
             copy.SetPresetName(uniqueName);
-            ArrayPush(this.m_globalPresets, copy);
-            this.OnGlobalPresetsChanged();
-            return true;
+            return this.AddGlobalPreset(copy);
         }
         return false;
     }
@@ -213,8 +275,7 @@ public class BuildPresetSystem extends ScriptableSystem {
             let copy: ref<BuildPreset> = this.m_globalPresets[index].Clone();
             let uniqueName: String = this.GetUniquePresetName(copy.GetPresetName(), false);
             copy.SetPresetName(uniqueName);
-            ArrayPush(this.m_presets, copy);
-            return true;
+            return this.AddPreset(copy);
         }
         return false;
     }
@@ -247,6 +308,7 @@ public class BuildPresetSystem extends ScriptableSystem {
             ArrayPush(loaded, p);
         }
         this.m_globalPresets = loaded;
+        this.NextOrder(true);
         this.m_isCETAvailable = true;
         return true;
     }

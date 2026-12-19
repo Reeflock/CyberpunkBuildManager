@@ -42,6 +42,15 @@ class GlobalStorage(unittest.TestCase):
         """)
         self.lua.execute(SOURCE.read_text(encoding="utf-8"))
 
+    def test_metadata_survives_refresh_and_legacy_copy(self):
+        legacy = "Old|time|3,3,3,3,3|0,0||||||"
+        self.file.write_text(json.dumps([legacy]))
+        self.lua.execute("onInit(); original = system.list; RefreshList(); assert(original == system.list)")
+        self.lua.globals().record = legacy + "|5,5,8,1"
+        self.lua.execute("system.list[2] = record; OnGlobalPresetsChanged()")
+        self.assertEqual([row["data"] for row in json.loads(self.file.read_text())],
+                         [legacy, self.lua.globals().record])
+
     def test_first_save_and_backup(self):
         self.lua.execute("onInit(); save()")
         first = self.file.read_bytes()

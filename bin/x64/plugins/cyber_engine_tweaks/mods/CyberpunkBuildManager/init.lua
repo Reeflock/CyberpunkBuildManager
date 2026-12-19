@@ -100,7 +100,7 @@ local function savePresetsToDisk()
     lastRead = encoded
 end
 
-local function syncToGame()
+local function syncToGame(refresh)
     local ssc = Game.GetScriptableSystemsContainer()
     if not ssc then return end
     local system = ssc:Get(CName.new("CyberpunkBuildManager.Storage.BuildPresetSystem"))
@@ -108,8 +108,10 @@ local function syncToGame()
         system = ssc:Get("CyberpunkBuildManager.Storage.BuildPresetSystem")
     end
     if system then
-        lastRead = nil
         local rawPresets, content = loadPresetsFromDisk()
+        -- A UI refresh must not replace the selected object when disk is unchanged.
+        if refresh and rawPresets and lastRead == content then return end
+        lastRead = nil
         if rawPresets and system:LoadSerializedGlobalPresets(rawPresets) then
             lastRead = content
         else
@@ -126,12 +128,13 @@ registerForEvent("onInit", function()
 
     -- Hook observer for when user views or refreshes preset list
     Observe("CyberpunkBuildManager.UI.BuildManagerPageController", "RefreshList", function(self)
-        syncToGame()
+        syncToGame(true)
     end)
 
     -- Hook observer for when global presets change in Redscript (add, delete, export)
     Observe("CyberpunkBuildManager.Storage.BuildPresetSystem", "OnGlobalPresetsChanged", function(self)
-        savePresetsToDisk()
+        local ok = pcall(savePresetsToDisk)
+        if not ok and self then disableWrites(self, "Unexpected storage error.") end
     end)
 
     -- Immediate sync if game is already running (e.g. mod reload)
