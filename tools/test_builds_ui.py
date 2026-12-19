@@ -16,9 +16,12 @@ class BuildsUI(unittest.TestCase):
         self.assertFalse(registered - handlers)
         self.assertTrue({"OnPinClicked", "OnOverwriteClicked", "OnSearchInput"} <= registered)
 
-    def test_no_row_actions_or_inventory_scans(self):
+    def test_row_actions_and_no_inventory_scans(self):
         row = (ROOT / "UI/PresetListItemController.reds").read_text(encoding="utf8")
-        self.assertNotIn("Button", row)
+        self.assertEqual(re.findall(r'CompactButton.Action\(.*?this, n"(On\w+)"', row),
+                         ["OnLoad", "OnMore"])
+        for direct_action in ("LoadPreset(", "DeletePreset(", "ReplaceBuild("):
+            self.assertNotIn(direct_action, row)
         listing = PAGE.split("private func RenderList()", 1)[1].split("public func ShowStatus", 1)[0]
         for body in (row, listing):
             for operation in ("AuditPreset(", "GetItemList(", "TakeSnapshot("):

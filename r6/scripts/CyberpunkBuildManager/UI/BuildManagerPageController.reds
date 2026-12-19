@@ -73,7 +73,10 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_preview: ref<BuildPresetAudit>;
     private let m_bodyScroll: wref<inkScrollController>;
     private let m_footer: wref<inkHorizontalPanel>;
-    private let m_more: wref<inkHorizontalPanel>;
+    private let m_more: wref<inkCanvas>;
+    private let m_menuBox: wref<inkCanvas>;
+    private let m_menuPin: ref<CompactButton>;
+    private let m_cards: array<ref<PresetListItemController>>;
     private let m_pin: ref<CompactButton>;
     private let m_transfer: ref<CompactButton>;
 
@@ -145,8 +148,34 @@ public class BuildManagerPageController extends inkCustomController {
         if IsDefined(this.m_selectedCard) { this.OnPresetCardSelected(this.m_inspectedPreset, this.m_selectedCard); }
     }
 
+    public func ActivateRow(card: ref<PresetListItemController>, record: ref<BuildPreset>, globalView: Bool, action: Int32) {
+        if this.IsModalOpen() || this.m_more.IsVisible() || !ArrayContains(this.m_cards, card) || this.Resolve(record, globalView) < 0 { return; }
+        if action == 0 || NotEquals(card, this.m_selectedCard) { this.OnPresetCardSelected(record, card); }
+        if action == 1 { this.OnPresetLoadRequested(record); }
+        if action == 2 {
+            let offset: Float = this.m_scrollController.GetScrollPosition() * MaxF(0.0, Cast<Float>(ArraySize(this.m_cards)) * 240.0 - 1450.0);
+            let top: Float = 290.0 + Cast<Float>(ArrayFindFirst(this.m_cards, card)) * 240.0 - offset;
+            this.ShowMore(3090.0, ClampF(top + (top > 1070.0 ? -510.0 : 120.0), 180.0, 1250.0), true);
+        }
+    }
+
+    private func ShowMore(x: Float, y: Float, includePin: Bool) {
+        if this.SelectedIndex() < 0 { return; }
+        this.m_menuPin.SetVisible(includePin);
+        this.m_menuPin.SetText(this.m_inspectedPreset.pinned ? "UNPIN" : "PIN");
+        BuildWidgets.Place(this.m_menuBox, x, y);
+        this.m_more.SetVisible(true);
+    }
+
     protected cb func OnMoreClicked(widget: wref<inkWidget>) {
-        this.m_more.SetVisible(!this.m_more.IsVisible());
+        this.ShowMore(1590.0, 870.0, false);
+    }
+
+    protected cb func OnDismissMore(evt: ref<inkPointerEvent>) {
+        if !evt.IsHandled() && evt.IsAction(n"click") {
+            evt.Handle();
+            this.m_more.SetVisible(false);
+        }
     }
 
     protected cb func OnRenameClicked(widget: wref<inkWidget>) {
@@ -155,6 +184,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     protected cb func OnTransferClicked(widget: wref<inkWidget>) {
+        this.m_more.SetVisible(false);
         let i: Int32 = this.SelectedIndex();
         if i >= 0 {
             if this.m_isGlobalView { this.OnPresetCopyRequested(i); } else { this.OnPresetExportRequested(i); }
@@ -391,15 +421,6 @@ public class BuildManagerPageController extends inkCustomController {
         CompactButton.Action(footer, "LOAD BUILD", 400.0, this, n"OnInspectorLoadClicked");
         this.m_pin = CompactButton.Action(footer, "PIN", 280.0, this, n"OnPinClicked");
         CompactButton.Action(footer, "MORE", 280.0, this, n"OnMoreClicked");
-        let more: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        more.Reparent(insMain);
-        this.m_more = more;
-        CompactButton.Action(more, "OVERWRITE", 360.0, this, n"OnOverwriteClicked");
-        CompactButton.Action(more, "RENAME", 300.0, this, n"OnRenameClicked");
-        CompactButton.Action(more, "COPY CODE", 320.0, this, n"OnInspectorCopyCodeClicked");
-        this.m_transfer = CompactButton.Action(more, "EXPORT", 400.0, this, n"OnTransferClicked");
-        CompactButton.Action(more, "DELETE", 260.0, this, n"OnDeleteClicked").SetTextColor(n"MainColors.Red");
-
         let filters: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         filters.SetMargin(inkMargin(2460.0, 32.0, 0.0, 0.0));
         filters.SetChildMargin(inkMargin(0.0, 0.0, 12.0, 0.0));
@@ -523,6 +544,29 @@ public class BuildManagerPageController extends inkCustomController {
         BuildWidgets.Place(statusText, 1100.0, 1700.0);
         statusText.Reparent(mainLayout);
         this.m_statusText = statusText;
+
+        let shield: ref<inkCanvas> = new inkCanvas();
+        shield.SetAnchor(inkEAnchor.Fill);
+        shield.SetInteractive(true);
+        shield.SetVisible(false);
+        shield.Reparent(root);
+        this.m_more = shield;
+        let outside: ref<inkRectangle> = BuildWidgets.Rect(shield, 0.0, 0.0, 3840.0, 1940.0, HDRColor(0.0, 0.0, 0.0, 0.30));
+        outside.SetInteractive(true);
+        outside.RegisterToCallback(n"OnRelease", this, n"OnDismissMore");
+        this.m_menuBox = BuildWidgets.Panel(shield, 0.0, 0.0, 520.0, 550.0);
+        this.m_menuBox.SetInteractive(true);
+        BuildWidgets.Rect(this.m_menuBox, 0.0, 0.0, 520.0, 550.0, HDRColor(0.04, 0.006, 0.012, 0.99));
+        let more: ref<inkVerticalPanel> = new inkVerticalPanel();
+        BuildWidgets.Place(more, 20.0, 18.0);
+        more.SetChildMargin(inkMargin(0.0, 0.0, 0.0, 10.0));
+        more.Reparent(this.m_menuBox);
+        this.m_menuPin = CompactButton.Action(more, "PIN", 480.0, this, n"OnPinClicked");
+        CompactButton.Action(more, "OVERWRITE", 480.0, this, n"OnOverwriteClicked");
+        CompactButton.Action(more, "RENAME", 480.0, this, n"OnRenameClicked");
+        CompactButton.Action(more, "COPY CODE", 480.0, this, n"OnInspectorCopyCodeClicked");
+        this.m_transfer = CompactButton.Action(more, "EXPORT", 480.0, this, n"OnTransferClicked");
+        CompactButton.Action(more, "DELETE", 480.0, this, n"OnDeleteClicked").SetTextColor(n"MainColors.Red");
 
         // --- MODAL DIALOG OVERLAY (Confirmations, Naming, Renaming) ---
         let modalOverlay: ref<inkCanvas> = new inkCanvas();
@@ -801,6 +845,7 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func OpenDialog() {
+        this.m_more.SetVisible(false);
         if this.m_search.IsFocused() { GameInstance.GetInkSystem().SetFocus(null); }
         this.m_modalTargetIsGlobal = this.m_isGlobalView;
         if this.m_modalMode == 5 { this.m_confirmedData = this.LibraryContents(); }
@@ -1289,6 +1334,8 @@ public class BuildManagerPageController extends inkCustomController {
             i += 1;
         }
 
+        this.m_more.SetVisible(false);
+        ArrayClear(this.m_cards);
         this.m_listContainer.RemoveAllChildren();
         this.m_selectedCard = null;
         this.m_thisSaveTabBtn.SetTextColor(this.m_isGlobalView ? n"MainColors.Grey" : n"MainColors.Blue");
@@ -1310,6 +1357,7 @@ public class BuildManagerPageController extends inkCustomController {
             let card: ref<PresetListItemController> = PresetListItemController.Create();
             card.Setup(row, this.m_isGlobalView, this);
             card.Reparent(this.m_listContainer);
+            ArrayPush(this.m_cards, card);
             if Equals(row, this.m_inspectedPreset) && Equals(this.m_selectedGlobal, this.m_isGlobalView) {
                 this.m_selectedCard = card;
                 card.SetSelected(true);
@@ -1339,6 +1387,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Triggered when "SNAPSHOT" button is clicked (Left Column)
     protected cb func OnPinClicked(widget: wref<inkWidget>) {
+        this.m_more.SetVisible(false);
         let system: ref<BuildPresetSystem> = BuildPresetSystem.GetInstance(GetGameInstance());
         if IsDefined(system) && system.TogglePin(this.SelectedIndex(), this.m_isGlobalView) { this.RefreshList(); }
         else { this.ShowStatus("Pin update failed", 2); }
@@ -1609,6 +1658,7 @@ public class BuildManagerPageController extends inkCustomController {
 
     // Called by Inspector Dock button when player clicks "COPY BUILD CODE"
     protected cb func OnInspectorCopyCodeClicked(widget: wref<inkWidget>) {
+        this.m_more.SetVisible(false);
         if this.SelectedIndex() >= 0 {
             this.OnPresetCopyCodeRequested(this.m_inspectedPreset);
         }
