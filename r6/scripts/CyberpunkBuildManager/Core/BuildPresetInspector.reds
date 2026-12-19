@@ -33,6 +33,17 @@ public func GetPerkAttributeTree(perkType: gamedataNewPerkType) -> gamedataAttri
 // Build Preset Inspector Helpers
 // ----------------------------------------------------------------------------
 public class BuildPresetInspector {
+    public static func SearchText(row: ref<BuildPreset>) -> String {
+        let text: String = row.GetPresetName();
+        for implant in row.cyberware { text += " " + BuildPresetManager.GetItemDisplayName(implant.RecordID()); }
+        for weapon in row.weapons { text += " " + BuildPresetInspector.FormatWeaponName(weapon.itemID); }
+        for slot in row.quickslots { text += " " + BuildPresetInspector.FormatWeaponName(slot.itemID); }
+        for hack in row.quickhacks {
+            if TDBID.IsValid(hack) { text += " " + BuildPresetInspector.FormatQuickhackName(hack); }
+        }
+        return StrLower(text);
+    }
+
 
     // Tallies perk points invested per attribute tree
     public static func GetTreePointTally(devData: ref<PlayerDevelopmentData>, preset: ref<BuildPreset>, out bodyPts: Int32, out refPts: Int32, out techPts: Int32, out intPts: Int32, out coolPts: Int32, out relicPts: Int32) -> Void {

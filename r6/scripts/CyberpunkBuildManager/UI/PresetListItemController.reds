@@ -81,7 +81,7 @@ public class PresetListItemController extends inkCustomController {
         this.m_isSelected = isSelected;
         let label: String = this.m_preset.GetPresetName();
         if StrLen(label) > 52 { label = StrLeft(label, 49) + "..."; }
-        this.m_nameText.SetText(label);
+        this.m_nameText.SetText((this.m_preset.pinned ? "[PIN]  " : "") + label);
         this.m_nameText.BindProperty(n"tintColor", isSelected ? n"MainColors.Blue" : n"MainColors.White");
         this.m_border.BindProperty(n"tintColor", isSelected ? n"MainColors.Blue" : n"MainColors.Grey");
         this.m_border.SetSize(Vector2(isSelected ? 12.0 : 3.0, 94.0));
