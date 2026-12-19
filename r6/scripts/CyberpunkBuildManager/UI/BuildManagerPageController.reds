@@ -51,102 +51,22 @@ public class BuildManagerPageController extends inkCustomController {
     private let m_inspectedPreset: ref<BuildPreset>;
     private let m_selectedCard: ref<PresetListItemController>;
     private let m_inspectorActiveTab: Int32;
-    private let m_inspectorBorder: wref<inkRectangle>;
-    private let m_inspectorModeTag: wref<inkText>;
-    private let m_inspectorTitle: wref<inkText>;
-    private let m_inspectorSubTitle: wref<inkText>;
-    private let m_inspectorTabOverviewBtn: ref<CompactButton>;
-    private let m_inspectorTabPerksBtn: ref<CompactButton>;
-    private let m_inspectorTabChromeBtn: ref<CompactButton>;
-    private let m_inspectorTabKitBtn: ref<CompactButton>;
-    private let m_inspectorContent: wref<inkVerticalPanel>;
+    private let m_compact: ref<BuildInspectorView>;
+    private let m_renderView: ref<BuildInspectorView>;
     private let m_pageBg: wref<inkRectangle>;
 
     private let m_compare: Bool;
-    private let m_compareButton: ref<CompactButton>;
-
     protected cb func OnCompareClicked(widget: wref<inkWidget>) {
         this.m_compare = !this.m_compare;
         this.RefreshInspector();
     }
 
     private let m_preview: ref<BuildPresetAudit>;
-    private let m_bodyScroll: wref<inkScrollController>;
-    private let m_footer: wref<inkHorizontalPanel>;
     private let m_more: wref<inkCanvas>;
     private let m_menuBox: wref<inkCanvas>;
     private let m_menuPin: ref<CompactButton>;
     private let m_cards: array<ref<PresetListItemController>>;
-    private let m_pin: ref<CompactButton>;
     private let m_transfer: ref<CompactButton>;
-
-    private func CreateBody(parent: ref<inkVerticalPanel>) {
-        let listScrollWrapper: ref<inkCanvas> = new inkCanvas();
-        listScrollWrapper.SetName(n"DetailsScrollWrapper");
-        listScrollWrapper.SetSize(Vector2(836.0, 720.0));
-        listScrollWrapper.SetInteractive(true);
-        listScrollWrapper.Reparent(parent);
-
-
-        let scrollArea: ref<inkScrollArea> = new inkScrollArea();
-        scrollArea.SetName(n"DetailsScrollArea");
-        scrollArea.SetAnchor(inkEAnchor.TopLeft);
-        scrollArea.SetAnchorPoint(Vector2(0.0, 0.0));
-        scrollArea.SetSize(Vector2(810.0, 720.0));
-        scrollArea.SetFitToContentDirection(inkFitToContentDirection.Horizontal);
-        scrollArea.SetConstrainContentPosition(true);
-        scrollArea.SetUseInternalMask(true);
-        scrollArea.SetInteractive(true);
-        scrollArea.Reparent(listScrollWrapper);
-
-        let listContainer: ref<inkVerticalPanel> = new inkVerticalPanel();
-        listContainer.SetName(n"DetailsContainer");
-        listContainer.SetFitToContent(true);
-        listContainer.SetAnchor(inkEAnchor.TopLeft);
-        listContainer.SetAnchorPoint(Vector2(0.0, 0.0));
-        listContainer.SetChildMargin(inkMargin(0.0, 14.0, 0.0, 14.0));
-        listContainer.Reparent(scrollArea);
-        this.m_inspectorContent = listContainer;
-
-        let sliderArea: ref<inkCanvas> = new inkCanvas();
-        sliderArea.SetName(n"DetailsScrollBar");
-        sliderArea.SetSize(Vector2(8.0, 720.0));
-        sliderArea.SetAnchor(inkEAnchor.TopRight);
-        sliderArea.SetAnchorPoint(Vector2(1.0, 0.0));
-        let sliderHandle: ref<inkRectangle> = new inkRectangle();
-        sliderHandle.SetName(n"DetailsScrollHandle");
-        sliderHandle.SetAnchor(inkEAnchor.TopFillHorizontaly);
-        sliderHandle.SetSize(Vector2(8.0, 60.0));
-        sliderHandle.SetInteractive(true);
-        sliderHandle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-        sliderHandle.BindProperty(n"tintColor", n"MainColors.Red");
-        sliderHandle.SetOpacity(0.8);
-        sliderHandle.Reparent(sliderArea);
-        sliderArea.Reparent(listScrollWrapper);
-
-        let sliderCtrl: ref<inkSliderController> = new inkSliderController();
-        sliderCtrl.slidingAreaRef = inkWidgetRef.Create(sliderArea);
-        sliderCtrl.handleRef = inkWidgetRef.Create(sliderHandle);
-        sliderCtrl.direction = inkESliderDirection.Vertical;
-        sliderCtrl.autoSizeHandle = true;
-        sliderCtrl.percentHandleSize = 0.35;
-        sliderCtrl.minHandleSize = 50.0;
-        sliderCtrl.Setup(0.0, 1.0, 0.0);
-        sliderArea.AttachController(sliderCtrl);
-
-        let scrollCtrl: ref<inkScrollController> = new inkScrollController();
-        scrollCtrl.ScrollArea = inkScrollAreaRef.Create(scrollArea);
-        scrollCtrl.VerticalScrollBarRef = inkWidgetRef.Create(sliderArea);
-        scrollCtrl.autoHideVertical = true;
-        scrollCtrl.direction = inkEScrollDirection.Vertical;
-        listScrollWrapper.AttachController(scrollCtrl);
-        this.m_bodyScroll = scrollCtrl;
-
-    }
-
-    protected cb func OnCurrentClicked(widget: wref<inkWidget>) {
-        if IsDefined(this.m_selectedCard) { this.OnPresetCardSelected(this.m_inspectedPreset, this.m_selectedCard); }
-    }
 
     public func ActivateRow(card: ref<PresetListItemController>, record: ref<BuildPreset>, globalView: Bool, action: Int32) {
         if this.IsModalOpen() || this.m_more.IsVisible() || !ArrayContains(this.m_cards, card) || this.Resolve(record, globalView) < 0 { return; }
@@ -284,143 +204,9 @@ public class BuildManagerPageController extends inkCustomController {
         globalTabBtn.Reparent(tabRow);
         this.m_globalTabBtn = globalTabBtn;
 
-        let inspectorBox: ref<inkCanvas> = new inkCanvas();
-        inspectorBox.SetName(n"InspectorBox");
-        inspectorBox.SetSize(Vector2(890.0, 1160.0));
-        BuildWidgets.Place(inspectorBox, 0.0, 540.0);
-        inspectorBox.Reparent(sidebar);
+        this.m_compact = new BuildInspectorView();
+        this.m_compact.CreateCompact(sidebar, this);
 
-        let insBg: ref<inkRectangle> = new inkRectangle();
-        insBg.SetName(n"InspectorBg");
-        insBg.SetAnchor(inkEAnchor.Fill);
-        insBg.SetSize(Vector2(890.0, 1160.0));
-        insBg.SetOpacity(0.85);
-        insBg.SetStyle(r"base\\gameplay\\gui\\common\\dialogs_popups.inkstyle");
-        insBg.BindProperty(n"tintColor", n"Popup.faderColor");
-        insBg.Reparent(inspectorBox);
-
-        let insBorder: ref<inkRectangle> = new inkRectangle();
-        insBorder.SetName(n"InspectorBorder");
-        insBorder.SetAnchor(inkEAnchor.TopLeft);
-        insBorder.SetAnchorPoint(Vector2(0.0, 0.0));
-        insBorder.SetSize(Vector2(8.0, 1160.0));
-        insBorder.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-        insBorder.BindProperty(n"tintColor", n"MainColors.Red");
-        insBorder.Reparent(inspectorBox);
-        this.m_inspectorBorder = insBorder;
-
-        let insMain: ref<inkVerticalPanel> = new inkVerticalPanel();
-        insMain.SetName(n"InspectorMain");
-        insMain.SetAnchor(inkEAnchor.TopLeft);
-        insMain.SetMargin(inkMargin(24.0, 18.0, 20.0, 18.0));
-        insMain.SetChildMargin(inkMargin(0.0, 4.0, 0.0, 4.0));
-        insMain.Reparent(inspectorBox);
-
-        // Header Line 1: Mode Tag ([ CURRENT V ] or [ SAVED BUILD ])
-        let modeTag: ref<inkText> = new inkText();
-        modeTag.SetName(n"InspectorModeTag");
-        modeTag.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-        modeTag.SetFontStyle(n"Bold");
-        modeTag.SetFontSize(32);
-        modeTag.SetLetterCase(textLetterCase.UpperCase);
-        modeTag.SetText("[ CURRENT V ]");
-        modeTag.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-        modeTag.BindProperty(n"tintColor", n"MainColors.Red");
-        modeTag.Reparent(insMain);
-        this.m_inspectorModeTag = modeTag;
-
-        // Header Line 2: Inspected Title (Name of Active V or Preset Name)
-        let insTitle: ref<inkText> = new inkText();
-        insTitle.SetName(n"InspectorTitle");
-        insTitle.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-        insTitle.SetFontStyle(n"Bold");
-        insTitle.SetFontSize(42);
-        insTitle.SetWrapping(true, 1860.0);
-        insTitle.SetText("CURRENT V");
-        insTitle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-        insTitle.BindProperty(n"tintColor", n"MainColors.White");
-        insTitle.Reparent(insMain);
-        this.m_inspectorTitle = insTitle;
-
-        // Header Line 3: Subtitle / Capacity & Timestamp
-        let insSubTitle: ref<inkText> = new inkText();
-        insSubTitle.SetName(n"InspectorSubTitle");
-        insSubTitle.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-        insSubTitle.SetFontStyle(n"Medium");
-        insSubTitle.SetFontSize(26);
-        insSubTitle.SetText("Equipped now");
-        insSubTitle.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-        insSubTitle.BindProperty(n"tintColor", n"MainColors.Yellow");
-        insSubTitle.Reparent(insMain);
-        this.m_inspectorSubTitle = insSubTitle;
-
-        // Inspector tabs
-        let tabBar: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        tabBar.SetName(n"InspectorTabBar");
-        tabBar.SetMargin(inkMargin(0.0, 10.0, 0.0, 12.0));
-        tabBar.SetChildMargin(inkMargin(0.0, 0.0, 6.0, 0.0));
-        tabBar.Reparent(insMain);
-
-        let tabOverviewBtn: ref<CompactButton> = CompactButton.Create();
-        tabOverviewBtn.SetName(n"TabOverviewBtn");
-        tabOverviewBtn.SetText("OVERVIEW");
-        tabOverviewBtn.SetWidth(340.0);
-        tabOverviewBtn.SetHeight(52.0);
-        tabOverviewBtn.SetFontSize(32);
-        tabOverviewBtn.SetTextColor(n"MainColors.Red");
-        tabOverviewBtn.ToggleAnimations(true);
-        tabOverviewBtn.ToggleSounds(true);
-        tabOverviewBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabOverviewClicked");
-        tabOverviewBtn.Reparent(tabBar);
-        this.m_inspectorTabOverviewBtn = tabOverviewBtn;
-
-        let tabPerksBtn: ref<CompactButton> = CompactButton.Create();
-        tabPerksBtn.SetName(n"TabPerksBtn");
-        tabPerksBtn.SetText("PERKS");
-        tabPerksBtn.SetWidth(340.0);
-        tabPerksBtn.SetHeight(52.0);
-        tabPerksBtn.SetFontSize(32);
-        tabPerksBtn.SetTextColor(n"MainColors.Grey");
-        tabPerksBtn.ToggleAnimations(true);
-        tabPerksBtn.ToggleSounds(true);
-        tabPerksBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabPerksClicked");
-        tabPerksBtn.Reparent(tabBar);
-        this.m_inspectorTabPerksBtn = tabPerksBtn;
-
-        let tabChromeBtn: ref<CompactButton> = CompactButton.Create();
-        tabChromeBtn.SetName(n"TabChromeBtn");
-        tabChromeBtn.SetText("CYBERWARE");
-        tabChromeBtn.SetWidth(340.0);
-        tabChromeBtn.SetHeight(52.0);
-        tabChromeBtn.SetFontSize(32);
-        tabChromeBtn.SetTextColor(n"MainColors.Grey");
-        tabChromeBtn.ToggleAnimations(true);
-        tabChromeBtn.ToggleSounds(true);
-        tabChromeBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabChromeClicked");
-        tabChromeBtn.Reparent(tabBar);
-        this.m_inspectorTabChromeBtn = tabChromeBtn;
-
-        let tabKitBtn: ref<CompactButton> = CompactButton.Create();
-        tabKitBtn.SetName(n"TabKitBtn");
-        tabKitBtn.SetText("EQUIPMENT");
-        tabKitBtn.SetWidth(340.0);
-        tabKitBtn.SetHeight(52.0);
-        tabKitBtn.SetFontSize(32);
-        tabKitBtn.SetTextColor(n"MainColors.Grey");
-        tabKitBtn.ToggleAnimations(true);
-        tabKitBtn.ToggleSounds(true);
-        tabKitBtn.RegisterToCallback(n"OnBtnClick", this, n"OnTabKitClicked");
-        tabKitBtn.Reparent(tabBar);
-        this.m_inspectorTabKitBtn = tabKitBtn;
-
-        this.m_compareButton = CompactButton.Action(tabBar, "COMPARE OFF", 400.0, this, n"OnCompareClicked");
-        this.CreateBody(insMain);
-        let footer: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-        footer.Reparent(insMain);
-        this.m_footer = footer;
-        CompactButton.Action(footer, "LOAD BUILD", 400.0, this, n"OnInspectorLoadClicked");
-        this.m_pin = CompactButton.Action(footer, "PIN", 280.0, this, n"OnPinClicked");
-        CompactButton.Action(footer, "MORE", 280.0, this, n"OnMoreClicked");
         let filters: ref<inkHorizontalPanel> = new inkHorizontalPanel();
         filters.SetMargin(inkMargin(2460.0, 32.0, 0.0, 0.0));
         filters.SetChildMargin(inkMargin(0.0, 0.0, 12.0, 0.0));
@@ -903,14 +689,14 @@ public class BuildManagerPageController extends inkCustomController {
         }
         if ArraySize(this.m_positions) == 0 {
             ArrayResize(this.m_positions, 4);
-        } else if IsDefined(this.m_bodyScroll) {
-            this.m_positions[this.m_scrollTab] = this.m_bodyScroll.GetScrollPosition();
+        } else if IsDefined(this.m_compact.scroll) {
+            this.m_positions[this.m_scrollTab] = this.m_compact.scroll.GetScrollPosition();
         }
         this.m_scrollTab = this.m_inspectorActiveTab;
     }
 
     public func RefreshInspector() {
-        if !IsDefined(this.m_inspectorContent) {
+        if !IsDefined(this.m_compact) {
             return;
         }
 
@@ -926,52 +712,21 @@ public class BuildManagerPageController extends inkCustomController {
 
         if this.SelectedIndex() < 0 { this.m_inspectedPreset = null; }
         this.PrepareInspector(player);
-        this.m_footer.SetVisible(IsDefined(this.m_inspectedPreset));
-        this.m_more.SetVisible(false);
         this.m_transfer.SetText(this.m_isGlobalView ? "COPY TO SAVE" : "EXPORT");
-        this.m_inspectorContent.RemoveAllChildren();
+        if !IsDefined(this.m_inspectedPreset) { this.m_compare = false; }
+        this.RenderInspector(this.m_compact, devData);
+    }
 
-        let targetPreset: ref<BuildPreset>;
-        let isInspectingV: Bool = false;
-
-        if IsDefined(this.m_inspectedPreset) {
-            targetPreset = this.m_inspectedPreset;
-            this.m_pin.SetText(targetPreset.pinned ? "UNPIN" : "PIN");
-        } else {
-            targetPreset = this.m_activeVSnapshot;
-            isInspectingV = true;
+    private func RenderInspector(view: ref<BuildInspectorView>, devData: ref<PlayerDevelopmentData>) {
+        let isInspectingV: Bool = !IsDefined(this.m_inspectedPreset);
+        let targetPreset: ref<BuildPreset> = isInspectingV ? this.m_activeVSnapshot : this.m_inspectedPreset;
+        if !IsDefined(targetPreset) || !IsDefined(this.m_activeVSnapshot) { return; }
+        this.m_renderView = view;
+        view.Bind(targetPreset, this.m_preview, this.m_isGlobalView, this.m_inspectorActiveTab, this.m_compare);
+        let themeColor: CName = n"MainColors.Red";
+        if !isInspectingV && !this.m_preview.isFullyMet {
+            this.AddInspectorLabel(this.m_preview.Reasons(), 30, n"Medium", this.m_preview.blocked ? n"MainColors.Red" : n"MainColors.Yellow");
         }
-
-        if !IsDefined(targetPreset) {
-            return;
-        }
-
-        let themeColor: CName = n"MainColors.Blue";
-        this.m_inspectorBorder.BindProperty(n"tintColor", themeColor);
-        this.m_inspectorTitle.SetText(isInspectingV ? "CURRENT V" : targetPreset.GetPresetName());
-        if isInspectingV {
-            this.m_inspectorModeTag.SetText(targetPreset.HasExpandedSlots() ? "EQUIPPED / MODDED" : "EQUIPPED");
-            this.m_inspectorModeTag.BindProperty(n"tintColor", themeColor);
-            this.m_inspectorSubTitle.SetText(targetPreset.GetCapacityText());
-        }
-        this.m_compareButton.SetVisible(!isInspectingV);
-        if isInspectingV { this.m_compare = false; }
-        this.m_compareButton.SetText(this.m_compare ? "COMPARE ON" : "COMPARE OFF");
-        if !isInspectingV {
-            this.m_inspectorModeTag.SetText((this.m_isGlobalView ? "GLOBAL" : "THIS SAVE") + (targetPreset.HasExpandedSlots() ? " / MODDED" : "") + "    STANDARD LOAD / " + this.m_preview.Readiness());
-            this.m_inspectorModeTag.BindProperty(n"tintColor", this.m_preview.blocked ? n"MainColors.Red" : (this.m_preview.isFullyMet ? n"MainColors.Blue" : n"MainColors.Yellow"));
-            this.m_inspectorSubTitle.SetWrapping(true, 1860.0);
-            this.m_inspectorSubTitle.SetText(this.m_preview.isFullyMet ? "All managed targets available" : this.m_preview.Reasons());
-        }
-
-        // Highlight Active Mini-Tab Button
-        let activeColor: CName = n"MainColors.Blue";
-
-        this.m_inspectorTabOverviewBtn.SetTextColor((this.m_inspectorActiveTab == 0) ? activeColor : n"MainColors.Grey");
-        this.m_inspectorTabPerksBtn.SetTextColor((this.m_inspectorActiveTab == 1) ? activeColor : n"MainColors.Grey");
-        this.m_inspectorTabChromeBtn.SetTextColor((this.m_inspectorActiveTab == 2) ? activeColor : n"MainColors.Grey");
-        this.m_inspectorTabKitBtn.SetTextColor((this.m_inspectorActiveTab == 3) ? activeColor : n"MainColors.Grey");
-
         switch this.m_inspectorActiveTab {
             case 0:
                 this.RenderInspectorOverview(targetPreset, isInspectingV, themeColor);
@@ -989,7 +744,7 @@ public class BuildManagerPageController extends inkCustomController {
                 this.RenderInspectorOverview(targetPreset, isInspectingV, themeColor);
                 break;
         };
-        this.m_bodyScroll.SetScrollPosition(this.m_positions[this.m_scrollTab]);
+        view.scroll.SetScrollPosition(this.m_positions[this.m_scrollTab]);
     }
 
     private func AddInspectorLabel(text: String, fontSize: Int32, fontStyle: CName, colorProp: CName, opt isUpper: Bool) -> ref<inkText> {
@@ -1000,18 +755,18 @@ public class BuildManagerPageController extends inkCustomController {
         if isUpper {
             txt.SetLetterCase(textLetterCase.UpperCase);
         }
-        txt.SetWrapping(true, 1860.0);
+        txt.SetWrapping(true, this.m_renderView.wide ? 1820.0 : 792.0);
         txt.SetText(text);
         txt.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
         txt.BindProperty(n"tintColor", colorProp);
-        txt.Reparent(this.m_inspectorContent);
+        txt.Reparent(this.m_renderView.content);
         return txt;
     }
 
     private func AddInspectorSpacer(height: Float) -> Void {
         let spacer: ref<inkCanvas> = new inkCanvas();
         spacer.SetSize(Vector2(600.0, height));
-        spacer.Reparent(this.m_inspectorContent);
+        spacer.Reparent(this.m_renderView.content);
     }
 
     private func ValueLine(title: String, saved: Int32, current: Int32) {
@@ -1025,19 +780,13 @@ public class BuildManagerPageController extends inkCustomController {
     }
 
     private func AttributeBar(title: String, saved: Int32, current: Int32) {
-        this.ValueLine(title, saved, current);
-        let track: ref<inkCanvas> = new inkCanvas();
-        track.SetSize(Vector2(1200.0, 12.0));
-        track.SetMargin(inkMargin(0.0, 0.0, 0.0, 16.0));
-        track.Reparent(this.m_inspectorContent);
-        let bg: ref<inkRectangle> = new inkRectangle();
-        bg.SetSize(Vector2(1200.0, 12.0));
-        bg.SetTintColor(HDRColor(0.10, 0.16, 0.20, 1.0));
-        bg.Reparent(track);
-        let fill: ref<inkRectangle> = new inkRectangle();
-        fill.SetSize(Vector2(MinF(1200.0, Cast<Float>(saved) * 60.0), 12.0));
-        fill.SetTintColor(HDRColor(0.10, 0.85, 0.95, 1.0));
-        fill.Reparent(track);
+        let width: Float = this.m_renderView.wide ? 1020.0 : 460.0;
+        let row: ref<inkCanvas> = BuildWidgets.Panel(this.m_renderView.content, 0.0, 0.0, width + 310.0, 48.0);
+        BuildWidgets.Label(row, StrUpper(title), 32, n"MainColors.White", 0.0, 0.0, true);
+        BuildWidgets.Rect(row, 204.0, 15.0, width, 18.0, HDRColor(0.14, 0.10, 0.12, 1.0));
+        BuildWidgets.Rect(row, 204.0, 15.0, width * ClampF(Cast<Float>(saved) / 20.0, 0.0, 1.0), 18.0, HDRColor(1.0, 0.07, 0.09, 1.0));
+        BuildWidgets.Label(row, ToString(saved), 34, n"MainColors.White", width + 232.0, 0.0);
+        if this.m_compare && saved != current { this.ValueLine(title, saved, current); }
     }
 
     private func RenderInspectorOverview(preset: ref<BuildPreset>, isInspectingV: Bool, themeColor: CName) {
@@ -1045,10 +794,16 @@ public class BuildManagerPageController extends inkCustomController {
         this.AddInspectorLabel("Attributes", 36, n"Bold", themeColor, true);
         this.AttributeBar("Body", preset.body, live.body);
         this.AttributeBar("Reflexes", preset.reflexes, live.reflexes);
-        this.AttributeBar("Technical Ability", preset.technicalAbility, live.technicalAbility);
-        this.AttributeBar("Intelligence", preset.intelligence, live.intelligence);
+        this.AttributeBar("Tech", preset.technicalAbility, live.technicalAbility);
+        this.AttributeBar("Int", preset.intelligence, live.intelligence);
         this.AttributeBar("Cool", preset.cool, live.cool);
-        this.AddInspectorLabel("Points", 36, n"Bold", themeColor, true);
+        this.AddInspectorLabel("Humanity & capacity", 36, n"Bold", themeColor, true);
+        if this.m_compare { this.AddInspectorLabel("Current V    " + live.GetCapacityText(), 32, n"Medium", n"MainColors.Blue"); }
+        this.AddInspectorLabel((isInspectingV ? "Current V    " : "Saved    ") + preset.GetCapacityText(), 34, n"Bold", n"MainColors.Yellow");
+        if !isInspectingV {
+            this.AddInspectorLabel((this.m_preview.blocked ? "Required    " : "Expected    ") + ToString(this.m_preview.requiredCapacity) + " / " + ToString(this.m_preview.effectiveCeiling), 32, n"Medium", n"MainColors.White");
+        }
+        this.AddInspectorLabel("Summary", 36, n"Bold", themeColor, true);
         this.ValueLine("Attributes", preset.GetTotalRequiredAttributePoints(), live.GetTotalRequiredAttributePoints());
         this.ValueLine("Perks", preset.GetTotalRequiredPerkPoints(), live.GetTotalRequiredPerkPoints());
         if !isInspectingV && ArraySize(preset.relicPerks) == 0 {
@@ -1056,20 +811,13 @@ public class BuildManagerPageController extends inkCustomController {
         } else {
             this.ValueLine("Relic", preset.GetTotalRequiredRelicPoints(), live.GetTotalRequiredRelicPoints());
         }
-        this.AddInspectorLabel("Cyberware capacity", 36, n"Bold", themeColor, true);
-        if this.m_compare { this.AddInspectorLabel("Current V    " + live.GetCapacityText(), 32, n"Medium", n"MainColors.Blue"); }
-        this.AddInspectorLabel((isInspectingV ? "Current V    " : "Saved    ") + preset.GetCapacityText(), 32, n"Medium", n"MainColors.White");
-        if !isInspectingV {
-            this.AddInspectorLabel((this.m_preview.blocked ? "Required    " : "Expected    ") + ToString(this.m_preview.requiredCapacity) + " / " + ToString(this.m_preview.effectiveCeiling), 32, n"Medium", n"MainColors.White");
-            this.AddInspectorLabel(preset.GetTimestamp(), 28, n"Medium", n"MainColors.Grey");
-        }
     }
 
     private func PerkGroup(title: String, tree: gamedataAttributeDataType, preset: ref<BuildPreset>, dev: ref<PlayerDevelopmentData>) {
         let relic: Bool = Equals(tree, gamedataAttributeDataType.EspionageAttributeData);
         let saved: array<SNewPerk> = relic ? preset.relicPerks : preset.perks;
         let live: array<SNewPerk> = relic ? this.m_activeVSnapshot.relicPerks : this.m_activeVSnapshot.perks;
-        this.AddInspectorLabel(title, 36, n"Bold", n"MainColors.Blue", true);
+        this.AddInspectorLabel(title, 36, n"Bold", n"MainColors.Red", true);
         if relic && IsDefined(this.m_preview) && ArraySize(saved) == 0 {
             this.AddInspectorLabel("Unmanaged", 32, n"Medium", n"MainColors.Grey");
             return;
